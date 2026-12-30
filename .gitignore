@@ -1,0 +1,25 @@
+# GAS & Clasp credentials / script IDs (Zero-Leak Invariant)
+.clasp.json
+.clasp.*.json
+.clasprc.json
+.env
+.env.*
+!.env.example
+*secret*
+*token*.json
+*key*.json
+*.pem
+*.key
+
+# Node & test artifacts
+node_modules/
+coverage/
+.nyc_output/
+*.log
+
+# OS & Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

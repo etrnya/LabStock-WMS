@@ -1,0 +1,10 @@
+{
+  "name": "labstock-wms",
+  "version": "1.0.0",
+  "description": "Lightweight QR-based Warehouse Management System on Google Apps Script and Google Sheets",
+  "private": true,
+  "author": "etrnya",
+  "scripts": {
+    "test": "node --test tests/node/**/*.test.js"
+  }
+}
