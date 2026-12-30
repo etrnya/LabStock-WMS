@@ -463,22 +463,36 @@
 
   document.getElementById('btnConfirmSubmit').addEventListener('click', function () {
     if (!state.pendingAction) return;
+    var action = state.pendingAction;
+    state.pendingAction = null;
     var btn = this;
+    var origText = btn.textContent;
     btn.disabled = true;
-    state.pendingAction().finally(function () {
-      btn.disabled = false;
-      document.getElementById('confirmModal').classList.add('hidden');
-    });
+    btn.textContent = '⏳ 送出中...';
+    Promise.resolve()
+      .then(function () { return action(); })
+      .catch(function (err) {
+        showToast((err && err.message) || '送出發生錯誤，請重試', true);
+      })
+      .finally(function () {
+        btn.disabled = false;
+        btn.textContent = origText;
+        document.getElementById('confirmModal').classList.add('hidden');
+      });
   });
 
   document.getElementById('inboundForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
+    var catVal = document.getElementById('inCategory').value;
     var itemId = document.getElementById('inItem').value;
     var it = findStockItem(itemId);
     var qty = Number(document.getElementById('inQty').value);
     var inDate = document.getElementById('inDate').value || todayYmd();
     var handler = document.getElementById('inHandler').value.trim();
-    if (!it || !Number.isInteger(qty) || qty <= 0 || !handler) { showToast('請選組別與物品，並填寫入庫人與正整數數量', true); return; }
+    if (!catVal) { showToast('請先選擇「1. 組別」', true); return; }
+    if (!it) { showToast('請選擇「2. 該組物品」', true); return; }
+    if (!Number.isInteger(qty) || qty <= 0) { showToast('請輸入大於 0 的整數入庫數量', true); return; }
+    if (!handler) { showToast('請填寫「入庫人」姓名', true); return; }
     if (!state.inRequestId) state.inRequestId = genUuid();
     var payload = {
       requestId: state.inRequestId,
@@ -500,12 +514,14 @@
     ], function () {
       return callApi('submitInbound', payload).then(function (res) {
         state.inRequestId = null;
-        document.getElementById('inboundForm').reset();
-        document.getElementById('inDate').value = todayYmd();
-        if (state.user) document.getElementById('inHandler').value = state.user.name;
+        // Keep selected category, date, and handler for fast consecutive entries
+        document.getElementById('inItem').value = '';
+        document.getElementById('inQty').value = '';
+        document.getElementById('inCounterparty').value = '';
+        document.getElementById('inNote').value = '';
         updateItemInfo('inItem', 'inItemInfo');
         showToast('入庫成功！單號 ' + res.transaction.Transaction_ID + '，最新庫存 ' + res.stock.Current_Stock + ' ' + it.unit);
-        refreshAll();
+        refreshAll(catVal, '');
       }).catch(function (e) {
         showToast((e.message || '入庫失敗') + '（表單已保留，可安全重試）', true);
       });
@@ -514,11 +530,15 @@
 
   document.getElementById('outboundForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
+    var catVal = document.getElementById('outCategory').value;
     var itemId = document.getElementById('outItem').value;
     var it = findStockItem(itemId);
     var qty = Number(document.getElementById('outQty').value);
     var cp = document.getElementById('outCounterparty').value.trim();
-    if (!it || !Number.isInteger(qty) || qty <= 0 || !cp) { showToast('請完整填寫物品、正整數數量與領用人', true); return; }
+    if (!catVal) { showToast('請先選擇「1. 組別」', true); return; }
+    if (!it) { showToast('請選擇「2. 該組物品」', true); return; }
+    if (!Number.isInteger(qty) || qty <= 0) { showToast('請輸入大於 0 的整數領用數量', true); return; }
+    if (!cp) { showToast('請填寫「領用人姓名」', true); return; }
     if (!state.outRequestId) state.outRequestId = genUuid();
     var payload = {
       requestId: state.outRequestId,
@@ -531,6 +551,7 @@
     };
     openConfirm('確認出庫摘要', [
       ['交易類型', '出庫 (OUT)'],
+      ['組別', it.category || '未分類'],
       ['物品', it.itemName + ' (' + it.specification + ')'],
       ['目前庫存', it.currentStock + ' ' + it.unit],
       ['領用數量', '-' + qty + ' ' + it.unit],
@@ -538,7 +559,10 @@
     ], function () {
       return callApi('submitOutbound', payload).then(function (res) {
         state.outRequestId = null;
-        document.getElementById('outboundForm').reset();
+        document.getElementById('outItem').value = '';
+        document.getElementById('outQty').value = '';
+        document.getElementById('outPurpose').value = '';
+        document.getElementById('outNote').value = '';
         updateItemInfo('outItem', 'outItemInfo');
         showToast('出庫成功！單號 ' + res.transaction.Transaction_ID + '，剩餘庫存 ' + res.stock.Current_Stock + ' ' + it.unit);
         refreshAll();
