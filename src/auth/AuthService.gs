@@ -91,30 +91,75 @@ AuthService.prototype.registerSelfUser = function (payload) {
   });
 };
 
-AuthService.prototype.requireUser = function (requiredRole, clientEmail) {
+AuthService.prototype._verifyAdminPin = function (adminPin) {
+  var configuredPin = String(this.store.getSetting('ADMIN_PIN', '') || '').trim();
+  var providedPin = String(adminPin || '').trim();
+  if (!configuredPin || !providedPin) return false;
+  return providedPin === configuredPin;
+};
+
+AuthService.prototype.verifyAdminPin = function (clientEmail, adminPin) {
+  return this.requireUser('ADMIN', clientEmail, adminPin);
+};
+
+AuthService.prototype.requireUser = function (requiredRole, clientEmail, adminPin) {
   var sessionEmail = String(this.getActiveEmailFn() || '').trim().toLowerCase();
   var fallbackEmail = String(clientEmail || '').trim().toLowerCase();
 
-  // ADMIN strictly requires server-trusted Session email (prevents impersonation)
+  // ADMIN verification:
+  // 1) Server-trusted Session email (owner / Google Workspace) with Role=ADMIN -> direct pass.
+  // 2) Personal @gmail.com fallback -> MUST satisfy BOTH Users.Role=ADMIN (ACTIVE) AND valid Settings.ADMIN_PIN.
   if (requiredRole === 'ADMIN') {
-    if (!sessionEmail) {
+    if (sessionEmail) {
+      var sessionAdmin = this._findUserByEmail(sessionEmail);
+      if (!sessionAdmin || String(sessionAdmin.Status || '').toUpperCase() !== 'ACTIVE') {
+        throw new _WmsErrorAuth('ACCESS_DENIED', '您的帳號尚未開通或已停用。');
+      }
+      if (String(sessionAdmin.Role || '').toUpperCase() !== 'ADMIN') {
+        throw new _WmsErrorAuth('ACCESS_DENIED', '此操作僅限管理者 (ADMIN) 執行。');
+      }
+      return {
+        email: sessionEmail,
+        name: String(sessionAdmin.Name || sessionEmail),
+        role: 'ADMIN',
+        status: 'ACTIVE',
+        unlockedByPin: false,
+      };
+    }
+
+    if (!fallbackEmail) {
       throw new _WmsErrorAuth(
         'AUTH_REQUIRED',
-        '管理者操作必須透過伺服器端 Google 帳號驗證。'
+        '管理者操作必須先完成基本資料登記與驗證。'
       );
     }
-    var adminRow = this._findUserByEmail(sessionEmail);
-    if (!adminRow || String(adminRow.Status || '').toUpperCase() !== 'ACTIVE') {
+    var fallbackAdmin = this._findUserByEmail(fallbackEmail);
+    if (!fallbackAdmin || String(fallbackAdmin.Status || '').toUpperCase() !== 'ACTIVE') {
       throw new _WmsErrorAuth('ACCESS_DENIED', '您的帳號尚未開通或已停用。');
     }
-    if (String(adminRow.Role || '').toUpperCase() !== 'ADMIN') {
+    if (String(fallbackAdmin.Role || '').toUpperCase() !== 'ADMIN') {
       throw new _WmsErrorAuth('ACCESS_DENIED', '此操作僅限管理者 (ADMIN) 執行。');
     }
+    var configuredPin = String(this.store.getSetting('ADMIN_PIN', '') || '').trim();
+    if (!configuredPin) {
+      throw new _WmsErrorAuth(
+        'ACCESS_DENIED',
+        '系統尚未在 Settings 工作表設定 ADMIN_PIN，請先由系統擁有者設定組長管理驗證碼。'
+      );
+    }
+    if (!this._verifyAdminPin(adminPin)) {
+      throw new _WmsErrorAuth(
+        'ACCESS_DENIED',
+        '組長管理驗證碼錯誤或尚未解鎖，請輸入正確驗證碼。',
+        { adminPinRequired: true }
+      );
+    }
     return {
-      email: sessionEmail,
-      name: String(adminRow.Name || sessionEmail),
+      email: fallbackEmail,
+      name: String(fallbackAdmin.Name || fallbackEmail),
       role: 'ADMIN',
       status: 'ACTIVE',
+      unlockedByPin: true,
     };
   }
 
@@ -145,13 +190,17 @@ AuthService.prototype.requireUser = function (requiredRole, clientEmail) {
     throw new _WmsErrorAuth('ACCESS_DENIED', '無效的使用者角色設定。');
   }
 
-  // Only grant ADMIN badge/capabilities when verified by server Session email
-  var effectiveRole = sessionEmail && storedRole === 'ADMIN' ? 'ADMIN' : 'USER';
+  // Grant ADMIN badge when verified by server Session email OR by valid ADMIN_PIN
+  var pinVerified = !sessionEmail && storedRole === 'ADMIN' && this._verifyAdminPin(adminPin);
+  var effectiveRole = (sessionEmail && storedRole === 'ADMIN') || pinVerified ? 'ADMIN' : 'USER';
+  var canUnlockAdmin = !sessionEmail && storedRole === 'ADMIN' && !pinVerified;
   return {
     email: effectiveEmail,
     name: String(found.Name || effectiveEmail),
     role: effectiveRole,
     status: 'ACTIVE',
+    canUnlockAdmin: canUnlockAdmin,
+    unlockedByPin: pinVerified,
   };
 };
 

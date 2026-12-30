@@ -337,14 +337,20 @@ test('Self-registration: new user defaults to USER/ACTIVE, cannot spoof ADMIN, a
   assert.equal(u.name, '林小華');
   assert.equal(u.role, 'USER');
 
-  // Spoofing admin email without server Session MUST be rejected for ADMIN operations
+  // Spoofing admin email without server Session or ADMIN_PIN MUST be rejected for ADMIN operations
   assert.throws(
     () => authNoSession.requireUser('ADMIN', 'admin@lab.example'),
+    (err) => err.code === 'ACCESS_DENIED'
+  );
+  // Missing both Session and clientEmail throws AUTH_REQUIRED
+  assert.throws(
+    () => authNoSession.requireUser('ADMIN', ''),
     (err) => err.code === 'AUTH_REQUIRED'
   );
-  // Even for USER calls, spoofing admin email without server Session is capped to USER role
+  // Even for USER calls, spoofing admin email without PIN is capped to USER role (with canUnlockAdmin hint)
   const capped = authNoSession.requireUser('USER', 'admin@lab.example');
   assert.equal(capped.role, 'USER');
+  assert.equal(capped.canUnlockAdmin, true);
 
   // Disabled user cannot reactivate via self-registration
   store.upsertByKey('Users', 'Email', {
@@ -359,4 +365,54 @@ test('Self-registration: new user defaults to USER/ACTIVE, cannot spoof ADMIN, a
     () => authNoSession.registerSelfUser({ email: 'newcolleague@gmail.com', name: '林小華' }),
     (err) => err.code === 'ACCESS_DENIED'
   );
+});
+
+test('ADMIN_PIN dual-factor: personal @gmail.com ADMIN requires Users.Role=ADMIN + Settings.ADMIN_PIN', () => {
+  const { store } = setupEnv();
+  const authNoSession = new AuthService(store, () => '');
+  const authOwnerSession = new AuthService(store, () => 'admin@lab.example');
+
+  // Promote a personal @gmail.com group leader to ADMIN in Users sheet
+  store.appendRecord('Users', {
+    Email: 'leader1@gmail.com',
+    Name: '組長甲',
+    Role: 'ADMIN',
+    Status: 'ACTIVE',
+    Created_At: '2026-12-30T00:00:00+08:00',
+    Updated_At: '2026-12-30T00:00:00+08:00',
+  });
+
+  // 1) When ADMIN_PIN is empty/unset: @gmail.com ADMIN is rejected (fail-closed), owner Session still works
+  assert.throws(
+    () => authNoSession.verifyAdminPin('leader1@gmail.com', '8888'),
+    (err) => err.code === 'ACCESS_DENIED'
+  );
+  const owner = authOwnerSession.requireUser('ADMIN');
+  assert.equal(owner.role, 'ADMIN');
+
+  // 2) Owner sets ADMIN_PIN in Settings sheet
+  store.setSetting('ADMIN_PIN', 'LAB-2026-PIN');
+
+  // 3) Wrong PIN -> rejected
+  assert.throws(
+    () => authNoSession.verifyAdminPin('leader1@gmail.com', 'wrong-pin'),
+    (err) => err.code === 'ACCESS_DENIED'
+  );
+
+  // 4) Correct PIN + Role=ADMIN -> unlocked!
+  const unlocked = authNoSession.verifyAdminPin('leader1@gmail.com', 'LAB-2026-PIN');
+  assert.equal(unlocked.role, 'ADMIN');
+  assert.equal(unlocked.unlockedByPin, true);
+  const userCheck = authNoSession.requireUser('USER', 'leader1@gmail.com', 'LAB-2026-PIN');
+  assert.equal(userCheck.role, 'ADMIN');
+  assert.equal(userCheck.canUnlockAdmin, false);
+
+  // 5) Normal USER with the EXACT correct PIN MUST STILL BE REJECTED (both Role=ADMIN + PIN required)
+  assert.throws(
+    () => authNoSession.verifyAdminPin('user@lab.example', 'LAB-2026-PIN'),
+    (err) => err.code === 'ACCESS_DENIED'
+  );
+  const normalUser = authNoSession.requireUser('USER', 'user@lab.example', 'LAB-2026-PIN');
+  assert.equal(normalUser.role, 'USER');
+  assert.equal(normalUser.canUnlockAdmin, false);
 });

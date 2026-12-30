@@ -15,7 +15,10 @@
         <div id="userMeta" class="brand-sub">身分驗證中...</div>
       </div>
     </div>
-    <button id="btnGlobalRefresh" class="btn-icon" type="button" title="重新整理">↻</button>
+    <div class="topbar-actions">
+      <button id="btnAdminUnlock" class="btn-chip hidden" type="button">🔑 組長解鎖</button>
+      <button id="btnGlobalRefresh" class="btn-icon" type="button" title="重新整理">↻</button>
+    </div>
   </header>
 
   <div id="globalBanner" class="banner hidden" role="alert"></div>
@@ -58,6 +61,26 @@
           <input id="regName" type="text" maxlength="60" required placeholder="例如：王小明">
         </div>
         <button id="btnRegisterSubmit" type="submit" class="btn btn-primary">完成登記並開始使用</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin PIN Unlock Modal (for personal @gmail.com ADMIN users) -->
+  <div id="adminUnlockModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>🔑 組長管理後台解鎖</h3>
+      <p class="form-hint" style="margin-top:0;margin-bottom:12px">
+        您的帳號已具備管理者資格，請輸入系統擁有者提供的「組長管理驗證碼（PIN）」以解鎖管理分頁（關閉瀏覽器後會自動上鎖）。
+      </p>
+      <form id="adminUnlockForm" novalidate>
+        <div class="form-group">
+          <label for="adminPinInput">組長管理驗證碼 (PIN) *</label>
+          <input id="adminPinInput" type="password" autocomplete="off" required placeholder="請輸入管理驗證碼">
+        </div>
+        <div class="modal-actions">
+          <button id="btnAdminUnlockCancel" type="button" class="btn btn-secondary">取消</button>
+          <button id="btnAdminUnlockSubmit" type="submit" class="btn btn-primary">驗證並解鎖</button>
+        </div>
       </form>
     </div>
   </div>

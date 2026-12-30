@@ -80,6 +80,7 @@ var WMS_CONFIG = {
     ['MAINTENANCE_MODE', 'FALSE', '維護模式'],
     ['STOCK_CACHE_VERSION', '1', '庫存快取版本'],
     ['STOCK_CACHE_STATE', 'HEALTHY', '庫存快取一致性狀態 (HEALTHY / STALE_RECOVERY_REQUIRED)'],
+    ['ADMIN_PIN', '', '組長管理驗證碼（供個人 @gmail.com 管理者解鎖管理後台，留空則僅限部署者進入）'],
   ],
   ERROR_CODES: {
     AUTH_REQUIRED: 'AUTH_REQUIRED',
@@ -157,6 +158,26 @@ function migrateWarehouseSchema() {
         current.push(expected[c]);
         added.push(name + '.' + expected[c]);
       }
+    }
+  }
+  // Ensure ADMIN_PIN setting row exists for existing databases
+  var settingsSheet = ss.getSheetByName(WMS_CONFIG.SHEETS.SETTINGS);
+  if (settingsSheet && settingsSheet.getLastRow() >= 1) {
+    var sRows = settingsSheet.getRange(1, 1, settingsSheet.getLastRow(), 1).getValues();
+    var hasAdminPin = false;
+    for (var s = 1; s < sRows.length; s++) {
+      if (String(sRows[s][0] || '').trim() === 'ADMIN_PIN') {
+        hasAdminPin = true;
+        break;
+      }
+    }
+    if (!hasAdminPin) {
+      settingsSheet.appendRow([
+        'ADMIN_PIN',
+        '',
+        '組長管理驗證碼（供個人 @gmail.com 管理者解鎖管理後台，留空則僅限部署者進入）',
+      ]);
+      added.push('Settings.ADMIN_PIN');
     }
   }
   return { success: true, addedColumns: added };

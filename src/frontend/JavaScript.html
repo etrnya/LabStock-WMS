@@ -1,6 +1,7 @@
 <script>
 (function () {
   var STORAGE_EMAIL_KEY = 'labstock_wms_user_email';
+  var SESSION_ADMIN_PIN_KEY = 'labstock_wms_admin_pin';
   var state = {
     user: null,
     config: null,
@@ -8,9 +9,11 @@
     pendingAction: null,
     inRequestId: null,
     outRequestId: null,
-    clientEmail: ''
+    clientEmail: '',
+    adminPin: ''
   };
   try { state.clientEmail = localStorage.getItem(STORAGE_EMAIL_KEY) || ''; } catch (e) {}
+  try { state.adminPin = sessionStorage.getItem(SESSION_ADMIN_PIN_KEY) || ''; } catch (e) {}
 
   function genUuid() {
     if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
@@ -31,12 +34,23 @@
         .withFailureHandler(function (err) {
           reject({ code: 'WRITE_FAILED', message: (err && err.message) || '連線逾時，請稍後重試。' });
         });
-      // Automatically attach registered clientEmail for USER-level calls when Session email is hidden
+      // Automatically attach registered clientEmail and session adminPin for GAS calls
       var sendArg = arg;
-      if (sendArg && typeof sendArg === 'object' && !Array.isArray(sendArg) && state.clientEmail) {
-        sendArg = Object.assign({}, sendArg, { _clientEmail: state.clientEmail });
+      var authMeta = {};
+      if (state.clientEmail) authMeta._clientEmail = state.clientEmail;
+      if (state.adminPin) authMeta._adminPin = state.adminPin;
+
+      if (sendArg && typeof sendArg === 'object' && !Array.isArray(sendArg)) {
+        sendArg = Object.assign({}, authMeta, sendArg);
+      } else if (
+        arg === undefined &&
+        arg2 === undefined &&
+        (fnName === 'rebuildStock' || fnName === 'exportInventory' || fnName === 'getInventoryRecords')
+      ) {
+        sendArg = authMeta;
       }
-      if (arg === undefined && arg2 === undefined) runner[fnName]();
+
+      if (sendArg === undefined && arg2 === undefined) runner[fnName]();
       else if (arg2 === undefined) runner[fnName](sendArg);
       else runner[fnName](sendArg, arg2);
     });
@@ -373,7 +387,7 @@
   function refreshAll(selectNewCategory, selectNewItemId) {
     Promise.all([
       callApi('getAppConfig'),
-      callApi('getCurrentUser', state.clientEmail)
+      callApi('getCurrentUser', { _clientEmail: state.clientEmail, _adminPin: state.adminPin })
     ]).then(function (authResults) {
       state.config = authResults[0];
       state.user = authResults[1];
@@ -404,8 +418,26 @@
       var inHandlerEl = document.getElementById('inHandler');
       if (inHandlerEl && !inHandlerEl.value) inHandlerEl.value = state.user.name;
 
+      var navAdmin = document.getElementById('navAdmin');
+      var btnUnlock = document.getElementById('btnAdminUnlock');
       if (state.user.role === 'ADMIN') {
-        document.getElementById('navAdmin').classList.remove('hidden');
+        navAdmin.classList.remove('hidden');
+        if (state.user.unlockedByPin) {
+          btnUnlock.textContent = '🔒 鎖定管理';
+          btnUnlock.classList.remove('hidden');
+          btnUnlock.classList.add('locked-mode');
+        } else {
+          btnUnlock.classList.add('hidden');
+        }
+      } else {
+        navAdmin.classList.add('hidden');
+        if (state.user.canUnlockAdmin) {
+          btnUnlock.textContent = '🔑 組長解鎖';
+          btnUnlock.classList.remove('hidden');
+          btnUnlock.classList.remove('locked-mode');
+        } else {
+          btnUnlock.classList.add('hidden');
+        }
       }
 
       var banner = document.getElementById('globalBanner');
@@ -702,6 +734,46 @@
       showToast('沖銷成功！沖銷單號：' + res.transaction.Transaction_ID);
       refreshAll();
     }).catch(function (e) { showToast(e.message || '沖銷失敗', true); });
+  });
+
+  document.getElementById('btnAdminUnlock').addEventListener('click', function () {
+    if (state.user && state.user.role === 'ADMIN' && state.user.unlockedByPin) {
+      state.adminPin = '';
+      try { sessionStorage.removeItem(SESSION_ADMIN_PIN_KEY); } catch (e) {}
+      showToast('已鎖定管理後台，恢復一般使用者檢視');
+      switchPage('home');
+      refreshAll();
+      return;
+    }
+    document.getElementById('adminPinInput').value = '';
+    document.getElementById('adminUnlockModal').classList.remove('hidden');
+    setTimeout(function () { document.getElementById('adminPinInput').focus(); }, 50);
+  });
+
+  document.getElementById('btnAdminUnlockCancel').addEventListener('click', function () {
+    document.getElementById('adminUnlockModal').classList.add('hidden');
+  });
+
+  document.getElementById('adminUnlockForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var pin = document.getElementById('adminPinInput').value.trim();
+    if (!pin) { showToast('請輸入組長管理驗證碼 (PIN)', true); return; }
+    var btn = document.getElementById('btnAdminUnlockSubmit');
+    btn.disabled = true;
+    btn.textContent = '⏳ 驗證中...';
+    callApi('verifyAdminPin', { _clientEmail: state.clientEmail, _adminPin: pin }).then(function () {
+      state.adminPin = pin;
+      try { sessionStorage.setItem(SESSION_ADMIN_PIN_KEY, pin); } catch (e) {}
+      document.getElementById('adminUnlockModal').classList.add('hidden');
+      showToast('驗證成功！已解鎖管理者 (ADMIN) 後台');
+      refreshAll();
+      switchPage('admin');
+    }).catch(function (e) {
+      showToast(e.message || '驗證碼錯誤，請重新輸入', true);
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = '驗證並解鎖';
+    });
   });
 
   document.getElementById('btnRebuildStock').addEventListener('click', function () {

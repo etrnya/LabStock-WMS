@@ -50,10 +50,28 @@ function registerSelfUser(payload) {
   }
 }
 
-function getCurrentUser(clientEmail) {
+function getCurrentUser(payloadOrEmail) {
   try {
     var c = _ctx_();
-    return okResponse(c.auth.requireUser('USER', clientEmail));
+    var clientEmail =
+      payloadOrEmail && typeof payloadOrEmail === 'object'
+        ? payloadOrEmail._clientEmail
+        : payloadOrEmail;
+    var adminPin =
+      payloadOrEmail && typeof payloadOrEmail === 'object'
+        ? payloadOrEmail._adminPin
+        : '';
+    return okResponse(c.auth.requireUser('USER', clientEmail, adminPin));
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+function verifyAdminPin(payload) {
+  try {
+    var c = _ctx_();
+    var p = payload || {};
+    return okResponse(c.auth.verifyAdminPin(p._clientEmail, p._adminPin || p.pin));
   } catch (e) {
     return handleApiError(e);
   }
@@ -137,22 +155,24 @@ function createItem(payload) {
   }
 }
 
-// --- ADMIN-only APIs ---
+// --- ADMIN-only APIs (Server Session ADMIN or @gmail.com ADMIN + Settings.ADMIN_PIN) ---
 
 function updateItem(payload) {
   try {
     var c = _ctx_();
-    c.auth.requireUser('ADMIN');
-    return okResponse(c.items.updateItem(payload || {}));
+    var p = payload || {};
+    c.auth.requireUser('ADMIN', p._clientEmail, p._adminPin);
+    return okResponse(c.items.updateItem(p));
   } catch (e) {
     return handleApiError(e);
   }
 }
 
-function deactivateItem(itemId) {
+function deactivateItem(itemId, auth) {
   try {
     var c = _ctx_();
-    c.auth.requireUser('ADMIN');
+    var a = auth || {};
+    c.auth.requireUser('ADMIN', a._clientEmail, a._adminPin);
     return okResponse(c.items.deactivateItem(itemId));
   } catch (e) {
     return handleApiError(e);
@@ -162,8 +182,9 @@ function deactivateItem(itemId) {
 function createOpening(payload) {
   try {
     var c = _ctx_();
-    var admin = c.auth.requireUser('ADMIN');
-    return okResponse(c.txns.createOpening(payload || {}, admin));
+    var p = payload || {};
+    var admin = c.auth.requireUser('ADMIN', p._clientEmail, p._adminPin);
+    return okResponse(c.txns.createOpening(p, admin));
   } catch (e) {
     return handleApiError(e);
   }
@@ -172,8 +193,9 @@ function createOpening(payload) {
 function submitAdjustment(payload) {
   try {
     var c = _ctx_();
-    var admin = c.auth.requireUser('ADMIN');
-    return okResponse(c.txns.submitAdjustment(payload || {}, admin));
+    var p = payload || {};
+    var admin = c.auth.requireUser('ADMIN', p._clientEmail, p._adminPin);
+    return okResponse(c.txns.submitAdjustment(p, admin));
   } catch (e) {
     return handleApiError(e);
   }
@@ -182,27 +204,30 @@ function submitAdjustment(payload) {
 function reverseTransaction(payload) {
   try {
     var c = _ctx_();
-    var admin = c.auth.requireUser('ADMIN');
-    return okResponse(c.txns.reverseTransaction(payload || {}, admin));
+    var p = payload || {};
+    var admin = c.auth.requireUser('ADMIN', p._clientEmail, p._adminPin);
+    return okResponse(c.txns.reverseTransaction(p, admin));
   } catch (e) {
     return handleApiError(e);
   }
 }
 
-function rebuildStock() {
+function rebuildStock(auth) {
   try {
     var c = _ctx_();
-    c.auth.requireUser('ADMIN');
+    var a = auth || {};
+    c.auth.requireUser('ADMIN', a._clientEmail, a._adminPin);
     return okResponse(c.stock.rebuildAllStock());
   } catch (e) {
     return handleApiError(e);
   }
 }
 
-function exportInventory() {
+function exportInventory(auth) {
   try {
     var c = _ctx_();
-    c.auth.requireUser('ADMIN');
+    var a = auth || {};
+    c.auth.requireUser('ADMIN', a._clientEmail, a._adminPin);
     return okResponse({
       stock: c.stock.getStockList({ page: 1, pageSize: 1000 }).items,
       transactions: c.txns.getTransactions({ page: 1, pageSize: 5000 }).items,
@@ -212,10 +237,11 @@ function exportInventory() {
   }
 }
 
-function getInventoryRecords() {
+function getInventoryRecords(auth) {
   try {
     var c = _ctx_();
-    c.auth.requireUser('ADMIN');
+    var a = auth || {};
+    c.auth.requireUser('ADMIN', a._clientEmail, a._adminPin);
     return okResponse(c.store.getAllRecords('Inventory').reverse().slice(0, 100));
   } catch (e) {
     return handleApiError(e);
@@ -225,8 +251,9 @@ function getInventoryRecords() {
 function recordInventoryCount(payload) {
   try {
     var c = _ctx_();
-    var admin = c.auth.requireUser('ADMIN');
-    return okResponse(c.inventory.recordCount(payload || {}, admin));
+    var p = payload || {};
+    var admin = c.auth.requireUser('ADMIN', p._clientEmail, p._adminPin);
+    return okResponse(c.inventory.recordCount(p, admin));
   } catch (e) {
     return handleApiError(e);
   }
@@ -235,8 +262,8 @@ function recordInventoryCount(payload) {
 function applyInventoryAdjustment(payload) {
   try {
     var c = _ctx_();
-    var admin = c.auth.requireUser('ADMIN');
     var p = payload || {};
+    var admin = c.auth.requireUser('ADMIN', p._clientEmail, p._adminPin);
     return okResponse(
       c.inventory.applyAdjustmentFromCount(p.inventoryId, p.requestId, admin)
     );
