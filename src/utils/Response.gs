@@ -11,10 +11,29 @@ function WmsError(code, message, details) {
 WmsError.prototype = Object.create(Error.prototype);
 WmsError.prototype.constructor = WmsError;
 
+function sanitizeForGas_(value) {
+  if (value === null || value === undefined) return value;
+  if (value instanceof Date) {
+    return typeof formatTaipeiIso === 'function' ? formatTaipeiIso(value) : value.toISOString();
+  }
+  if (Array.isArray(value)) {
+    return value.map(sanitizeForGas_);
+  }
+  if (typeof value === 'object') {
+    var out = {};
+    var keys = Object.keys(value);
+    for (var i = 0; i < keys.length; i++) {
+      out[keys[i]] = sanitizeForGas_(value[keys[i]]);
+    }
+    return out;
+  }
+  return value;
+}
+
 function okResponse(data) {
   return {
     success: true,
-    data: data !== undefined ? data : {},
+    data: data !== undefined ? sanitizeForGas_(data) : {},
     error: null,
   };
 }

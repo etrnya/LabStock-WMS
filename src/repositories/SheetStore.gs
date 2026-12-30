@@ -5,8 +5,10 @@
 
 var _cfgRepo = typeof require === 'function' ? require('../Config.gs') : null;
 var _resRepo = typeof require === 'function' ? require('../utils/Response.gs') : null;
+var _idRepo = typeof require === 'function' ? require('../utils/IDGenerator.gs') : null;
 var _WMS_CFG_REPO = _cfgRepo ? _cfgRepo.WMS_CONFIG : WMS_CONFIG;
 var _WmsErrorRepo = _resRepo ? _resRepo.WmsError : WmsError;
+var _formatIsoRepo = _idRepo ? _idRepo.formatTaipeiIso : formatTaipeiIso;
 
 function GasSheetStore(spreadsheet) {
   this.ss = spreadsheet || getWarehouseSpreadsheet_();
@@ -38,6 +40,10 @@ GasSheetStore.prototype.getAllRecords = function (sheetName) {
     var hasData = false;
     for (var c = 0; c < headers.length; c++) {
       var v = row[c];
+      if (v instanceof Date) {
+        var iso = _formatIsoRepo(v);
+        v = headers[c] === 'Transaction_Date' ? iso.slice(0, 10) : iso;
+      }
       if (v !== '' && v !== null && v !== undefined) {
         hasData = true;
       }

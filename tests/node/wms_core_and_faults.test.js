@@ -305,3 +305,12 @@ test('Category grouping, auto Item_ID, duplicate name+spec guard, and inbound da
   assert.equal(onlyLab.items[0].itemId, 'WH001');
   assert.equal(onlyLab.items[0].category, '檢驗組');
 });
+
+test('GAS serialization safety: okResponse converts nested Date objects to strings (prevents google.script.run null)', () => {
+  const { okResponse } = require('../../src/utils/Response.gs');
+  const wrapped = okResponse({
+    items: [{ Transaction_Date: new Date('2026-11-30T00:00:00+08:00'), Qty: 20 }],
+  });
+  assert.equal(typeof wrapped.data.items[0].Transaction_Date, 'string');
+  assert.equal(wrapped.data.items[0].Transaction_Date instanceof Date, false);
+});

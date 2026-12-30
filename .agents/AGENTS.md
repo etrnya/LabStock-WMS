@@ -28,3 +28,6 @@
 6. **前端安全規範**：
    - 禁止在前端使用不安全的 `innerHTML` 拼接使用者輸入（防 HTML Injection / XSS），一律使用 `textContent` / DOM API。
    - 送出表單時鎖定按鈕並攜帶前端產生之 UUID `requestId`，未收到後端確認前絕不顯示交易成功。
+7. **GAS `google.script.run` `Date` 序列化防坑**：
+   - Google Sheets 會自動將 `YYYY-MM-DD` 轉為 JS `Date` 物件，而 `google.script.run` 回傳任何含 `Date` 實例之物件皆會靜默變成 `null`。
+   - 必須在 `SheetStore.getAllRecords()` 與 `Response.okResponse()` 雙層將所有 `Date` 實例轉為 `Asia/Taipei` 字串，絕不裸傳 `Date`。
