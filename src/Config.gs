@@ -132,7 +132,88 @@ function setupWarehouseDatabase() {
     }
   }
   migrateWarehouseSchema();
+  applySheetDropdowns();
   return { success: true, sheets: sheetNames };
+}
+
+/**
+ * Applies Google Sheets dropdown (Data Validation) menus to all enum columns across Warehouse_DB.
+ * Safe to run repeatedly; dynamically resolves column positions from row 1 headers.
+ */
+function applySheetDropdowns() {
+  var ss = getWarehouseSpreadsheet_();
+  var columnRules = [
+    { sheet: WMS_CONFIG.SHEETS.USERS, header: 'Role', values: ['USER', 'ADMIN'] },
+    { sheet: WMS_CONFIG.SHEETS.USERS, header: 'Status', values: ['ACTIVE', 'DISABLED'] },
+    { sheet: WMS_CONFIG.SHEETS.ITEMS, header: 'Status', values: ['ACTIVE', 'INACTIVE'] },
+    {
+      sheet: WMS_CONFIG.SHEETS.TRANSACTIONS,
+      header: 'Type',
+      values: ['OPENING', 'IN', 'OUT', 'ADJUST', 'REVERSAL'],
+    },
+    {
+      sheet: WMS_CONFIG.SHEETS.TRANSACTIONS,
+      header: 'Adjustment_Direction',
+      values: ['PLUS', 'MINUS'],
+    },
+    {
+      sheet: WMS_CONFIG.SHEETS.STOCK,
+      header: 'Stock_Status',
+      values: ['NORMAL', 'LOW', 'ZERO'],
+    },
+    {
+      sheet: WMS_CONFIG.SHEETS.INVENTORY,
+      header: 'Status',
+      values: ['PENDING', 'COMPLETED'],
+    },
+  ];
+
+  var applied = [];
+  for (var i = 0; i < columnRules.length; i++) {
+    var r = columnRules[i];
+    var sheet = ss.getSheetByName(r.sheet);
+    if (!sheet || sheet.getLastRow() === 0) continue;
+    var lastCol = Math.max(1, sheet.getLastColumn());
+    var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (v) {
+      return String(v || '').trim();
+    });
+    var colIdx = headers.indexOf(r.header) + 1;
+    if (colIdx <= 0) continue;
+
+    var maxRows = Math.max(2, sheet.getMaxRows());
+    var rule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(r.values, true)
+      .setAllowInvalid(false)
+      .build();
+    sheet.getRange(2, colIdx, maxRows - 1, 1).setDataValidation(rule);
+    applied.push(r.sheet + '.' + r.header + ' (' + r.values.join('/') + ')');
+  }
+
+  // Apply row-specific dropdowns in Settings sheet for boolean & cache state keys
+  var settingsSheet = ss.getSheetByName(WMS_CONFIG.SHEETS.SETTINGS);
+  if (settingsSheet && settingsSheet.getLastRow() >= 2) {
+    var settingKeyRules = {
+      REQUIRE_LOGIN: ['TRUE', 'FALSE'],
+      ALLOW_NEGATIVE_STOCK: ['TRUE', 'FALSE'],
+      MAINTENANCE_MODE: ['TRUE', 'FALSE'],
+      STOCK_CACHE_STATE: ['HEALTHY', 'STALE_RECOVERY_REQUIRED'],
+    };
+    var sLastRow = settingsSheet.getLastRow();
+    var keys = settingsSheet.getRange(2, 1, sLastRow - 1, 1).getValues();
+    for (var s = 0; s < keys.length; s++) {
+      var k = String(keys[s][0] || '').trim();
+      if (settingKeyRules[k]) {
+        var sRule = SpreadsheetApp.newDataValidation()
+          .requireValueInList(settingKeyRules[k], true)
+          .setAllowInvalid(false)
+          .build();
+        settingsSheet.getRange(s + 2, 2).setDataValidation(sRule);
+        applied.push('Settings.' + k + ' (' + settingKeyRules[k].join('/') + ')');
+      }
+    }
+  }
+
+  return { success: true, appliedDropdowns: applied };
 }
 
 /**
@@ -180,6 +261,7 @@ function migrateWarehouseSchema() {
       added.push('Settings.ADMIN_PIN');
     }
   }
+  applySheetDropdowns();
   return { success: true, addedColumns: added };
 }
 
