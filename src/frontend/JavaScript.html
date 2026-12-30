@@ -412,6 +412,22 @@
           ? 'LabStock-WMS'
           : state.config.systemName;
       document.getElementById('sysName').textContent = displaySysName;
+      var heroOrgEl = document.getElementById('homeHeroOrg');
+      var heroTitleEl = document.getElementById('homeHeroTitle');
+      if (heroOrgEl) {
+        var orgName = state.config && state.config.orgName ? String(state.config.orgName).trim() : '';
+        if (orgName) {
+          heroOrgEl.textContent = orgName;
+          heroOrgEl.classList.remove('hidden');
+        } else {
+          heroOrgEl.textContent = '';
+          heroOrgEl.classList.add('hidden');
+        }
+      }
+      if (heroTitleEl) {
+        var siteTitle = state.config && state.config.siteTitle ? String(state.config.siteTitle).trim() : '';
+        heroTitleEl.textContent = siteTitle || '倉庫耗材管理系統';
+      }
       document.getElementById('userMeta').textContent = state.user.name + ' (' + state.user.role + ')';
       var inDateEl = document.getElementById('inDate');
       if (inDateEl && !inDateEl.value) inDateEl.value = todayYmd();

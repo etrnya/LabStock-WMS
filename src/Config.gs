@@ -73,6 +73,8 @@ var WMS_CONFIG = {
   },
   DEFAULT_SETTINGS: [
     ['SYSTEM_NAME', 'LabStock-WMS', '系統名稱'],
+    ['ORG_NAME', '', '機關或單位名稱（選填，顯示於首頁橫幅上方）'],
+    ['SITE_TITLE', '倉庫耗材管理系統', '倉庫名稱／首頁主標題'],
     ['SYSTEM_VERSION', '1.0.0', '版本'],
     ['TIMEZONE', 'Asia/Taipei', '時區'],
     ['REQUIRE_LOGIN', 'TRUE', '強制登入'],
@@ -241,24 +243,29 @@ function migrateWarehouseSchema() {
       }
     }
   }
-  // Ensure ADMIN_PIN setting row exists for existing databases
+  // Ensure required Settings keys exist for existing databases
   var settingsSheet = ss.getSheetByName(WMS_CONFIG.SHEETS.SETTINGS);
   if (settingsSheet && settingsSheet.getLastRow() >= 1) {
     var sRows = settingsSheet.getRange(1, 1, settingsSheet.getLastRow(), 1).getValues();
-    var hasAdminPin = false;
+    var existingKeys = {};
     for (var s = 1; s < sRows.length; s++) {
-      if (String(sRows[s][0] || '').trim() === 'ADMIN_PIN') {
-        hasAdminPin = true;
-        break;
-      }
+      var kName = String(sRows[s][0] || '').trim();
+      if (kName) existingKeys[kName] = true;
     }
-    if (!hasAdminPin) {
-      settingsSheet.appendRow([
+    var requiredSettings = [
+      ['ORG_NAME', '', '機關或單位名稱（選填，顯示於首頁橫幅上方）'],
+      ['SITE_TITLE', '倉庫耗材管理系統', '倉庫名稱／首頁主標題'],
+      [
         'ADMIN_PIN',
         '',
         '組長管理驗證碼（供個人 @gmail.com 管理者解鎖管理後台，留空則僅限部署者進入）',
-      ]);
-      added.push('Settings.ADMIN_PIN');
+      ],
+    ];
+    for (var r = 0; r < requiredSettings.length; r++) {
+      if (!existingKeys[requiredSettings[r][0]]) {
+        settingsSheet.appendRow(requiredSettings[r]);
+        added.push('Settings.' + requiredSettings[r][0]);
+      }
     }
   }
   applySheetDropdowns();

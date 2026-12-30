@@ -31,6 +31,8 @@ function getAppConfig() {
     var c = _ctx_();
     return okResponse({
       systemName: c.store.getSetting('SYSTEM_NAME', WMS_CONFIG.SYSTEM_NAME),
+      orgName: c.store.getSetting('ORG_NAME', ''),
+      siteTitle: c.store.getSetting('SITE_TITLE', '倉庫耗材管理系統'),
       version: c.store.getSetting('SYSTEM_VERSION', WMS_CONFIG.SYSTEM_VERSION),
       timezone: c.store.getSetting('TIMEZONE', WMS_CONFIG.TIMEZONE),
       maintenanceMode: c.store.getSetting('MAINTENANCE_MODE', 'FALSE') === 'TRUE',
