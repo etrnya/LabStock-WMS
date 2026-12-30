@@ -23,6 +23,7 @@
 | 建立時間 | Created At | `Created_At` | `createdAt` | ISO-8601 DATETIME |
 | 更新時間 | Updated At | `Updated_At` | `updatedAt` | ISO-8601 DATETIME |
 | 建立人 | Created By | `Created_By` | `createdBy` | STRING（Email） |
+| 物品組別 | Category | `Category` | `category` | STRING，必填（支援選既有組別或自由輸入） |
 
 ### 1.2 `Transactions`（交易流水帳 — 唯一權威帳務來源 SSOT，Append-Only）
 | 中文術語 | 英文標準術語 | 試算表欄位名 | 程式碼變數名 | 型態／規則 |
@@ -41,6 +42,8 @@
 | 調整方向 | Adjustment Direction | `Adjustment_Direction` | `adjustmentDirection` | 僅 `ADJUST` 使用：`PLUS` \| `MINUS` |
 | 沖銷原交易 | Reversal Of | `Reversal_Of` | `reversalOf` | 僅 `REVERSAL` 使用，指向原 `Transaction_ID` |
 | 冪等識別碼 | Request ID | `Request_ID` | `requestId` | UUID，防重複提交 |
+| 交易／入庫日期 | Transaction Date | `Transaction_Date` | `transactionDate` | `YYYY-MM-DD`，入庫可自選日期，預設台北今日 |
+| 經手人／入庫人 | Handler Name | `Handler_Name` | `handlerName` | 入庫人或現場經手人姓名，預設登入者姓名 |
 
 ### 1.3 `Stock`（即時庫存快取 — 可完全由 `Transactions` 重建）
 | 中文術語 | 試算表欄位名 | 程式碼變數名 | 型態／規則 |
@@ -51,6 +54,7 @@
 | 庫存狀態 | `Stock_Status` | `stockStatus` | `NORMAL` \| `LOW` \| `ZERO` |
 | 最近交易時間 | `Last_Transaction_At` | `lastTransactionAt` | DATETIME |
 | 最近更新時間 | `Updated_At` | `updatedAt` | DATETIME |
+| 物品組別 | `Category` | `category` | STRING（同步自 `Items.Category`） |
 
 ### 1.4 `Inventory`（盤點紀錄）
 `Inventory_ID` (`inventoryId`)、`Inventory_Date` (`inventoryDate`)、`Item_ID` (`itemId`)、`System_Quantity` (`systemQuantity`)、`Actual_Quantity` (`actualQuantity`)、`Difference` (`difference`)、`Operator_Email` (`operatorEmail`)、`Note` (`note`)、`Adjustment_ID` (`adjustmentId`)、`Status` (`PENDING` \| `COMPLETED`)。

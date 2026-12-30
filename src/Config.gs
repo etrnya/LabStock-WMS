@@ -27,6 +27,7 @@ var WMS_CONFIG = {
       'Created_At',
       'Updated_At',
       'Created_By',
+      'Category',
     ],
     Transactions: [
       'Transaction_ID',
@@ -43,6 +44,8 @@ var WMS_CONFIG = {
       'Adjustment_Direction',
       'Reversal_Of',
       'Request_ID',
+      'Transaction_Date',
+      'Handler_Name',
     ],
     Stock: [
       'Item_ID',
@@ -51,6 +54,7 @@ var WMS_CONFIG = {
       'Stock_Status',
       'Last_Transaction_At',
       'Updated_At',
+      'Category',
     ],
     Inventory: [
       'Inventory_ID',
@@ -126,7 +130,36 @@ function setupWarehouseDatabase() {
       ss.deleteSheet(dSheet);
     }
   }
+  migrateWarehouseSchema();
   return { success: true, sheets: sheetNames };
+}
+
+/**
+ * Safely appends any missing new columns to existing sheets without modifying or deleting data.
+ */
+function migrateWarehouseSchema() {
+  var ss = getWarehouseSpreadsheet_();
+  var sheetNames = Object.keys(WMS_CONFIG.HEADERS);
+  var added = [];
+  for (var i = 0; i < sheetNames.length; i++) {
+    var name = sheetNames[i];
+    var expected = WMS_CONFIG.HEADERS[name];
+    var sheet = ss.getSheetByName(name);
+    if (!sheet || sheet.getLastRow() === 0) continue;
+    var lastCol = Math.max(1, sheet.getLastColumn());
+    var current = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (v) {
+      return String(v || '').trim();
+    });
+    for (var c = 0; c < expected.length; c++) {
+      if (current.indexOf(expected[c]) === -1) {
+        var nextCol = current.length + 1;
+        sheet.getRange(1, nextCol).setValue(expected[c]);
+        current.push(expected[c]);
+        added.push(name + '.' + expected[c]);
+      }
+    }
+  }
+  return { success: true, addedColumns: added };
 }
 
 function getWarehouseSpreadsheet_() {

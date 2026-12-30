@@ -123,11 +123,23 @@ TransactionService.prototype._handleDuplicateHit = function (existingTxn, item) 
   };
 };
 
+TransactionService.prototype._normalizeDate = function (rawDate, fallbackIso) {
+  var s = String(rawDate === null || rawDate === undefined ? '' : rawDate).trim();
+  if (!s) {
+    return String(fallbackIso).slice(0, 10);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    throw new _WmsErrorTxn('INVALID_QUANTITY', '日期格式必須為 YYYY-MM-DD。');
+  }
+  return s;
+};
+
 TransactionService.prototype.submitInbound = function (payload, operator) {
   var self = this;
   var requestId = _assertNonEmptyTxn(payload.requestId, 'INVALID_QUANTITY', '缺少 Request_ID。');
   var itemId = _assertNonEmptyTxn(payload.itemId, 'ITEM_NOT_FOUND', '請選擇物品。');
   var quantity = _assertPosInt(payload.quantity, '入庫數量');
+  var handlerName = _sanitizeTxn(payload.handlerName || operator.name, 120);
 
   return this.store.withLock(function () {
     self._assertNotMaintenance();
@@ -145,9 +157,11 @@ TransactionService.prototype.submitInbound = function (payload, operator) {
       return self._handleDuplicateHit(dup, item);
     }
 
+    var nowIso = _formatIsoTxn();
+    var txnDate = self._normalizeDate(payload.transactionDate, nowIso);
     var txn = {
       Transaction_ID: _genTxnId(),
-      Timestamp: _formatIsoTxn(),
+      Timestamp: nowIso,
       Type: 'IN',
       Item_ID: String(item.Item_ID),
       Quantity: quantity,
@@ -160,6 +174,8 @@ TransactionService.prototype.submitInbound = function (payload, operator) {
       Adjustment_Direction: '',
       Reversal_Of: '',
       Request_ID: requestId,
+      Transaction_Date: txnDate,
+      Handler_Name: handlerName,
     };
     return self._commitAndSyncStock(txn, item);
   });
@@ -197,9 +213,10 @@ TransactionService.prototype.submitOutbound = function (payload, operator) {
       );
     }
 
+    var nowIsoOut = _formatIsoTxn();
     var txn = {
       Transaction_ID: _genTxnId(),
-      Timestamp: _formatIsoTxn(),
+      Timestamp: nowIsoOut,
       Type: 'OUT',
       Item_ID: String(item.Item_ID),
       Quantity: quantity,
@@ -212,6 +229,8 @@ TransactionService.prototype.submitOutbound = function (payload, operator) {
       Adjustment_Direction: '',
       Reversal_Of: '',
       Request_ID: requestId,
+      Transaction_Date: self._normalizeDate(payload.transactionDate, nowIsoOut),
+      Handler_Name: _sanitizeTxn(counterparty, 120),
     };
     return self._commitAndSyncStock(txn, item);
   });

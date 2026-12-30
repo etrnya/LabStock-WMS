@@ -72,26 +72,124 @@
     if (pageName === 'admin') loadInventoryRecords();
   }
 
-  function populateSelects() {
+  function todayYmd() {
+    var d = new Date();
+    var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  function getUniqueCategories() {
+    var map = {};
+    for (var i = 0; i < state.stockItems.length; i++) {
+      var cat = state.stockItems[i].category || '未分類';
+      map[cat] = true;
+    }
+    return Object.keys(map).sort();
+  }
+
+  function populateItemsByCategory(categorySelectId, itemSelectId, infoBoxId, preferredItemId) {
+    var catVal = document.getElementById(categorySelectId).value;
+    var itemSel = document.getElementById(itemSelectId);
+    var prev = preferredItemId || itemSel.value;
+    clearEl(itemSel);
+
+    if (!catVal) {
+      var placeholder = el('option', '', '-- 請先選擇組別 --');
+      placeholder.value = '';
+      itemSel.appendChild(placeholder);
+      itemSel.disabled = true;
+      updateItemInfo(itemSelectId, infoBoxId);
+      return;
+    }
+
+    itemSel.disabled = false;
+    var firstOpt = el('option', '', '-- 請選擇物品 --');
+    firstOpt.value = '';
+    itemSel.appendChild(firstOpt);
+
+    var filtered = state.stockItems.filter(function (x) {
+      return x.itemStatus === 'ACTIVE' && (x.category || '未分類') === catVal;
+    });
+    for (var i = 0; i < filtered.length; i++) {
+      var it = filtered[i];
+      var opt = el('option', '', it.itemId + ' | ' + it.itemName + ' (' + it.specification + ') - 庫存 ' + it.currentStock + ' ' + it.unit);
+      opt.value = it.itemId;
+      itemSel.appendChild(opt);
+    }
+    if (prev) itemSel.value = prev;
+    updateItemInfo(itemSelectId, infoBoxId);
+  }
+
+  function populateSelects(selectNewCategory, selectNewItemId) {
+    var categories = getUniqueCategories();
+
+    // Update datalist suggestions for free-text + existing categories
+    var dl = document.getElementById('categorySuggestions');
+    if (dl) {
+      clearEl(dl);
+      for (var c = 0; c < categories.length; c++) {
+        var opt = document.createElement('option');
+        opt.value = categories[c];
+        dl.appendChild(opt);
+      }
+    }
+
+    // Update Stock filter category dropdown
+    var stockCat = document.getElementById('stockCategoryFilter');
+    if (stockCat) {
+      var prevStockCat = stockCat.value || 'ALL';
+      clearEl(stockCat);
+      var allOpt = el('option', '', '全部組別');
+      allOpt.value = 'ALL';
+      stockCat.appendChild(allOpt);
+      for (var s = 0; s < categories.length; s++) {
+        var o = el('option', '', categories[s]);
+        o.value = categories[s];
+        stockCat.appendChild(o);
+      }
+      stockCat.value = prevStockCat;
+    }
+
+    // Update Inbound & Outbound category dropdowns
+    var catIds = ['inCategory', 'outCategory'];
+    for (var k = 0; k < catIds.length; k++) {
+      var selCat = document.getElementById(catIds[k]);
+      if (!selCat) continue;
+      var prevCat = (catIds[k] === 'inCategory' && selectNewCategory) ? selectNewCategory : selCat.value;
+      clearEl(selCat);
+      var pOpt = el('option', '', '-- 請先選擇組別 --');
+      pOpt.value = '';
+      selCat.appendChild(pOpt);
+      for (var m = 0; m < categories.length; m++) {
+        var co = el('option', '', categories[m]);
+        co.value = categories[m];
+        selCat.appendChild(co);
+      }
+      if (prevCat) selCat.value = prevCat;
+    }
+
+    populateItemsByCategory('inCategory', 'inItem', 'inItemInfo', selectNewItemId);
+    populateItemsByCategory('outCategory', 'outItem', 'outItemInfo');
+
+    // Flat active item selects for Admin opening & inventory count
     var activeItems = state.stockItems.filter(function (x) { return x.itemStatus === 'ACTIVE'; });
-    var ids = ['inItem', 'outItem', 'openItem', 'invItem'];
-    for (var i = 0; i < ids.length; i++) {
-      var sel = document.getElementById(ids[i]);
+    var adminIds = ['openItem', 'invItem'];
+    for (var i = 0; i < adminIds.length; i++) {
+      var sel = document.getElementById(adminIds[i]);
       if (!sel) continue;
       var prev = sel.value;
       clearEl(sel);
-      sel.appendChild(el('option', '', '-- 請選擇物品 --'));
-      sel.firstChild.value = '';
+      var defOpt = el('option', '', '-- 請選擇物品 --');
+      defOpt.value = '';
+      sel.appendChild(defOpt);
       for (var j = 0; j < activeItems.length; j++) {
         var it = activeItems[j];
-        var opt = el('option', '', it.itemId + ' | ' + it.itemName + ' (' + it.specification + ') - 庫存 ' + it.currentStock + ' ' + it.unit);
-        opt.value = it.itemId;
-        sel.appendChild(opt);
+        var opt2 = el('option', '', '[' + (it.category || '未分類') + '] ' + it.itemId + ' | ' + it.itemName + ' (' + it.specification + ')');
+        opt2.value = it.itemId;
+        sel.appendChild(opt2);
       }
       if (prev) sel.value = prev;
     }
-    updateItemInfo('inItem', 'inItemInfo');
-    updateItemInfo('outItem', 'outItemInfo');
   }
 
   function findStockItem(itemId) {
@@ -112,14 +210,16 @@
 
   function renderStockList() {
     var kw = document.getElementById('stockKeyword').value.trim().toLowerCase();
+    var cat = document.getElementById('stockCategoryFilter').value;
     var st = document.getElementById('stockStatusFilter').value;
     var container = document.getElementById('stockListContainer');
     clearEl(container);
 
     var filtered = state.stockItems.filter(function (it) {
+      if (cat && cat !== 'ALL' && (it.category || '未分類') !== cat) return false;
       if (st !== 'ALL' && it.stockStatus !== st) return false;
       if (kw) {
-        var hay = (it.itemId + ' ' + it.itemName + ' ' + it.specification).toLowerCase();
+        var hay = (it.itemId + ' ' + (it.category || '') + ' ' + it.itemName + ' ' + it.specification).toLowerCase();
         if (hay.indexOf(kw) === -1) return false;
       }
       return true;
@@ -134,7 +234,7 @@
       (function (it) {
         var row = el('div', 'list-item');
         var left = el('div');
-        left.appendChild(el('div', 'list-item-title', it.itemName + ' · ' + it.specification));
+        left.appendChild(el('div', 'list-item-title', '[' + (it.category || '未分類') + '] ' + it.itemName + ' · ' + it.specification));
         left.appendChild(el('div', 'list-item-sub', it.itemId + ' ｜ 庫存：' + it.currentStock + ' ' + it.unit + '（安全：' + it.safetyStock + '）'));
         row.appendChild(left);
         row.appendChild(statusBadge(it.stockStatus));
@@ -186,7 +286,7 @@
       row.style.cursor = 'default';
       var left = el('div');
       left.appendChild(el('div', 'list-item-title', t.Item_ID + ' ｜ 數量 ' + t.Quantity + ' ' + t.Unit));
-      left.appendChild(el('div', 'list-item-sub', t.Timestamp + ' ｜ 操作人：' + t.Operator_Name + (t.Counterparty ? ' ｜ 對象：' + t.Counterparty : '')));
+      left.appendChild(el('div', 'list-item-sub', (t.Transaction_Date || t.Timestamp) + ' ｜ 經手：' + (t.Handler_Name || t.Operator_Name) + (t.Counterparty ? ' ｜ 對象：' + t.Counterparty : '')));
       left.appendChild(el('div', 'list-item-sub', '單號：' + t.Transaction_ID + (t.Reversal_Of ? '（沖銷：' + t.Reversal_Of + '）' : '')));
       row.appendChild(left);
       row.appendChild(el('span', 'badge badge-type', t.Type + (t.Adjustment_Direction ? ' ' + t.Adjustment_Direction : '')));
@@ -249,7 +349,7 @@
     document.getElementById('confirmModal').classList.remove('hidden');
   }
 
-  function refreshAll() {
+  function refreshAll(selectNewCategory, selectNewItemId) {
     Promise.all([
       callApi('getAppConfig'),
       callApi('getCurrentUser'),
@@ -262,6 +362,11 @@
 
       document.getElementById('sysName').textContent = state.config.systemName;
       document.getElementById('userMeta').textContent = state.user.name + ' (' + state.user.role + ')';
+      var inDateEl = document.getElementById('inDate');
+      if (inDateEl && !inDateEl.value) inDateEl.value = todayYmd();
+      var inHandlerEl = document.getElementById('inHandler');
+      if (inHandlerEl && !inHandlerEl.value) inHandlerEl.value = state.user.name;
+
       if (state.user.role === 'ADMIN') {
         document.getElementById('navAdmin').classList.remove('hidden');
       }
@@ -286,7 +391,7 @@
       document.getElementById('kpiLowStock').textContent = lowCnt;
       document.getElementById('kpiZeroStock').textContent = zeroCnt;
 
-      populateSelects();
+      populateSelects(selectNewCategory, selectNewItemId);
       renderStockList();
       renderTxns('homeRecentList', results[3].items);
     }).catch(function (err) {
@@ -327,9 +432,31 @@
   document.getElementById('btnHomeOutbound').addEventListener('click', function () { switchPage('outbound'); });
   document.getElementById('btnGlobalRefresh').addEventListener('click', refreshAll);
   document.getElementById('stockKeyword').addEventListener('input', renderStockList);
+  document.getElementById('stockCategoryFilter').addEventListener('change', renderStockList);
   document.getElementById('stockStatusFilter').addEventListener('change', renderStockList);
+  document.getElementById('inCategory').addEventListener('change', function () { populateItemsByCategory('inCategory', 'inItem', 'inItemInfo'); });
+  document.getElementById('outCategory').addEventListener('change', function () { populateItemsByCategory('outCategory', 'outItem', 'outItemInfo'); });
   document.getElementById('inItem').addEventListener('change', function () { updateItemInfo('inItem', 'inItemInfo'); });
   document.getElementById('outItem').addEventListener('change', function () { updateItemInfo('outItem', 'outItemInfo'); });
+  document.getElementById('btnToggleQuickAdd').addEventListener('click', function () {
+    document.getElementById('quickAddBox').classList.toggle('hidden');
+  });
+  document.getElementById('quickAddItemForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var cat = document.getElementById('qaCategory').value.trim();
+    callApi('createItem', {
+      category: cat,
+      itemName: document.getElementById('qaName').value.trim(),
+      specification: document.getElementById('qaSpec').value.trim(),
+      unit: document.getElementById('qaUnit').value.trim(),
+      safetyStock: Number(document.getElementById('qaSafety').value || 0)
+    }).then(function (created) {
+      document.getElementById('quickAddItemForm').reset();
+      document.getElementById('quickAddBox').classList.add('hidden');
+      showToast('已建立品項 ' + created.Item_ID + '（' + created.Item_Name + '）並自動選取！');
+      refreshAll(created.Category, created.Item_ID);
+    }).catch(function (e) { showToast(e.message || '新增品項失敗', true); });
+  });
   document.getElementById('btnHistRefresh').addEventListener('click', loadHistory);
   document.getElementById('btnDetailClose').addEventListener('click', function () { document.getElementById('detailModal').classList.add('hidden'); });
   document.getElementById('btnConfirmCancel').addEventListener('click', function () { document.getElementById('confirmModal').classList.add('hidden'); });
@@ -349,18 +476,24 @@
     var itemId = document.getElementById('inItem').value;
     var it = findStockItem(itemId);
     var qty = Number(document.getElementById('inQty').value);
-    if (!it || !Number.isInteger(qty) || qty <= 0) { showToast('請選擇物品並輸入正整數數量', true); return; }
+    var inDate = document.getElementById('inDate').value || todayYmd();
+    var handler = document.getElementById('inHandler').value.trim();
+    if (!it || !Number.isInteger(qty) || qty <= 0 || !handler) { showToast('請選組別與物品，並填寫入庫人與正整數數量', true); return; }
     if (!state.inRequestId) state.inRequestId = genUuid();
     var payload = {
       requestId: state.inRequestId,
       itemId: itemId,
       unit: it.unit,
       quantity: qty,
+      transactionDate: inDate,
+      handlerName: handler,
       counterparty: document.getElementById('inCounterparty').value.trim(),
       note: document.getElementById('inNote').value.trim()
     };
     openConfirm('確認入庫摘要', [
-      ['交易類型', '入庫 (IN)'],
+      ['入庫日期', inDate],
+      ['入庫人', handler],
+      ['組別', it.category || '未分類'],
       ['物品', it.itemName + ' (' + it.specification + ')'],
       ['入庫數量', '+' + qty + ' ' + it.unit],
       ['來源', payload.counterparty || '（未填）']
@@ -368,6 +501,8 @@
       return callApi('submitInbound', payload).then(function (res) {
         state.inRequestId = null;
         document.getElementById('inboundForm').reset();
+        document.getElementById('inDate').value = todayYmd();
+        if (state.user) document.getElementById('inHandler').value = state.user.name;
         updateItemInfo('inItem', 'inItemInfo');
         showToast('入庫成功！單號 ' + res.transaction.Transaction_ID + '，最新庫存 ' + res.stock.Current_Stock + ' ' + it.unit);
         refreshAll();
@@ -427,14 +562,15 @@
   document.getElementById('createItemForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     callApi('createItem', {
+      category: document.getElementById('admCategory').value.trim(),
       itemId: document.getElementById('admItemId').value.trim(),
       itemName: document.getElementById('admItemName').value.trim(),
       specification: document.getElementById('admSpec').value.trim(),
       unit: document.getElementById('admUnit').value.trim(),
       safetyStock: Number(document.getElementById('admSafety').value)
-    }).then(function () {
+    }).then(function (created) {
       document.getElementById('createItemForm').reset();
-      showToast('新增物品成功');
+      showToast('新增物品成功：' + created.Item_ID);
       refreshAll();
     }).catch(function (e) { showToast(e.message || '新增失敗', true); });
   });

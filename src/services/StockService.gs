@@ -47,7 +47,7 @@ function classifyStockStatus(currentStock, safetyStock) {
   return 'NORMAL';
 }
 
-function computeAuthoritativeStockForItem(itemId, allTransactions, safetyStock) {
+function computeAuthoritativeStockForItem(itemId, allTransactions, safetyStock, category) {
   var txnById = {};
   for (var i = 0; i < allTransactions.length; i++) {
     txnById[String(allTransactions[i].Transaction_ID)] = allTransactions[i];
@@ -74,6 +74,7 @@ function computeAuthoritativeStockForItem(itemId, allTransactions, safetyStock) 
     Stock_Status: classifyStockStatus(stock, safetyStock),
     Last_Transaction_At: lastTxnAt,
     Updated_At: _formatTaipeiIsoStock(),
+    Category: String(category || '未分類'),
   };
 }
 
@@ -81,13 +82,13 @@ function StockService(store) {
   this.store = store;
 }
 
-StockService.prototype.getAuthoritativeStock = function (itemId, safetyStock) {
+StockService.prototype.getAuthoritativeStock = function (itemId, safetyStock, category) {
   var txns = this.store.getAllRecords('Transactions');
-  return computeAuthoritativeStockForItem(itemId, txns, safetyStock);
+  return computeAuthoritativeStockForItem(itemId, txns, safetyStock, category);
 };
 
 StockService.prototype.syncSingleItemStock = function (item) {
-  var computed = this.getAuthoritativeStock(item.Item_ID, item.Safety_Stock);
+  var computed = this.getAuthoritativeStock(item.Item_ID, item.Safety_Stock, item.Category);
   this.store.upsertByKey('Stock', 'Item_ID', computed);
   return computed;
 };
@@ -103,7 +104,8 @@ StockService.prototype.rebuildAllStock = function () {
         computeAuthoritativeStockForItem(
           items[i].Item_ID,
           txns,
-          items[i].Safety_Stock
+          items[i].Safety_Stock,
+          items[i].Category
         )
       );
     }
@@ -145,6 +147,7 @@ StockService.prototype.getStockList = function (query) {
       itemName: String(it.Item_Name),
       specification: String(it.Specification),
       unit: String(it.Unit),
+      category: String(it.Category || '未分類'),
       safetyStock: Number(it.Safety_Stock || 0),
       itemStatus: String(it.Status),
       currentStock: currentStock,
@@ -152,8 +155,11 @@ StockService.prototype.getStockList = function (query) {
       lastTransactionAt: st ? String(st.Last_Transaction_At || '') : '',
     };
 
+    if (q.category && String(q.category) !== 'ALL' && row.category !== String(q.category)) {
+      continue;
+    }
     if (keyword) {
-      var hay = (row.itemId + ' ' + row.itemName + ' ' + row.specification).toLowerCase();
+      var hay = (row.itemId + ' ' + row.category + ' ' + row.itemName + ' ' + row.specification).toLowerCase();
       if (hay.indexOf(keyword) === -1) {
         continue;
       }

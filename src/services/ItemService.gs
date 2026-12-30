@@ -43,22 +43,49 @@ ItemService.prototype.findItemOrThrow = function (itemId) {
   throw new _WmsErrorItem('ITEM_NOT_FOUND', '找不到物品編號：' + itemId);
 };
 
+function _nextAutoItemId_(existing) {
+  var maxNum = 0;
+  for (var i = 0; i < existing.length; i++) {
+    var m = /^WH(\d+)$/i.exec(String(existing[i].Item_ID || '').trim());
+    if (m) {
+      var n = parseInt(m[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  }
+  var next = String(maxNum + 1);
+  while (next.length < 3) next = '0' + next;
+  return 'WH' + next;
+}
+
 ItemService.prototype.createItem = function (payload, operator) {
   var self = this;
-  var itemId = _assertNonEmptyItem(payload.itemId, 'ITEM_NOT_FOUND', '物品編號不得為空。');
+  var rawItemId = String(payload.itemId === null || payload.itemId === undefined ? '' : payload.itemId).trim();
   var itemName = _assertNonEmptyItem(payload.itemName, 'INVALID_QUANTITY', '物品名稱不得為空。');
   var spec = _assertNonEmptyItem(payload.specification, 'INVALID_QUANTITY', '物品規格不得為空。');
   var unit = _assertNonEmptyItem(payload.unit, 'UNIT_MISMATCH', '固定庫存單位不得為空。');
+  var category = String(payload.category === null || payload.category === undefined ? '' : payload.category).trim() || '未分類';
   var safetyStock = _assertNonNegItem(
-    payload.safetyStock !== undefined ? payload.safetyStock : 0,
+    payload.safetyStock !== undefined && payload.safetyStock !== '' ? payload.safetyStock : 0,
     '安全庫存'
   );
 
   return this.store.withLock(function () {
     var existing = self.store.getAllRecords('Items');
+    var itemId = rawItemId || _nextAutoItemId_(existing);
+    var normName = itemName.toLowerCase();
+    var normSpec = spec.toLowerCase();
+
     for (var i = 0; i < existing.length; i++) {
-      if (String(existing[i].Item_ID) === itemId) {
+      if (String(existing[i].Item_ID).toLowerCase() === itemId.toLowerCase()) {
         throw new _WmsErrorItem('DUPLICATE_REQUEST', '物品編號已存在：' + itemId);
+      }
+      var exName = String(existing[i].Item_Name || '').trim().toLowerCase();
+      var exSpec = String(existing[i].Specification || '').trim().toLowerCase();
+      if (exName === normName && exSpec === normSpec) {
+        throw new _WmsErrorItem(
+          'DUPLICATE_REQUEST',
+          '相同名稱與規格的物品已存在（編號：' + existing[i].Item_ID + '，組別：' + (existing[i].Category || '未分類') + '），請直接選取。'
+        );
       }
     }
     var now = _formatIsoItem();
@@ -72,6 +99,7 @@ ItemService.prototype.createItem = function (payload, operator) {
       Created_At: now,
       Updated_At: now,
       Created_By: operator.email,
+      Category: category,
     };
     self.store.appendRecord('Items', record);
     self.store.upsertByKey('Stock', 'Item_ID', {
@@ -81,6 +109,7 @@ ItemService.prototype.createItem = function (payload, operator) {
       Stock_Status: 'ZERO',
       Last_Transaction_At: '',
       Updated_At: now,
+      Category: category,
     });
     return record;
   });
@@ -123,6 +152,7 @@ ItemService.prototype.updateItem = function (payload) {
       Created_At: existing.Created_At,
       Updated_At: _formatIsoItem(),
       Created_By: existing.Created_By,
+      Category: payload.category !== undefined ? String(payload.category).trim() || '未分類' : (existing.Category || '未分類'),
     };
     self.store.upsertByKey('Items', 'Item_ID', updated);
     self.stockService.syncSingleItemStock(updated);
@@ -144,6 +174,7 @@ ItemService.prototype.deactivateItem = function (itemId) {
       Created_At: existing.Created_At,
       Updated_At: _formatIsoItem(),
       Created_By: existing.Created_By,
+      Category: existing.Category || '未分類',
     };
     self.store.upsertByKey('Items', 'Item_ID', updated);
     return updated;

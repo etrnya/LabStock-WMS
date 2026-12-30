@@ -110,17 +110,19 @@ function getTransactions(query) {
   }
 }
 
-// --- ADMIN-only APIs ---
+// --- Item creation (USER + ADMIN allowed per workflow decision, with duplicate name+spec guard) ---
 
 function createItem(payload) {
   try {
     var c = _ctx_();
-    var admin = c.auth.requireUser('ADMIN');
-    return okResponse(c.items.createItem(payload || {}, admin));
+    var user = c.auth.requireUser('USER');
+    return okResponse(c.items.createItem(payload || {}, user));
   } catch (e) {
     return handleApiError(e);
   }
 }
+
+// --- ADMIN-only APIs ---
 
 function updateItem(payload) {
   try {

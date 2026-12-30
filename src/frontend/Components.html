@@ -31,7 +31,10 @@
   <div class="card">
     <h2>庫存總覽與搜尋</h2>
     <div class="filter-row">
-      <input id="stockKeyword" type="search" placeholder="搜尋物品編號、名稱或規格...">
+      <input id="stockKeyword" type="search" placeholder="搜尋物品編號、組別、名稱或規格...">
+      <select id="stockCategoryFilter">
+        <option value="ALL">全部組別</option>
+      </select>
       <select id="stockStatusFilter">
         <option value="ALL">全部狀態</option>
         <option value="LOW">低庫存</option>
@@ -45,12 +48,56 @@
 
 <!-- Page 3: Inbound -->
 <section id="page-inbound" class="page-section">
+  <datalist id="categorySuggestions"></datalist>
   <div class="card">
-    <h2>入庫登記 (IN)</h2>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+      <h2 style="margin:0">入庫登記 (IN)</h2>
+      <button type="button" id="btnToggleQuickAdd" class="admin-tab">＋ 新增品項</button>
+    </div>
+
+    <div id="quickAddBox" class="card hidden" style="background:#f8fafc;border-style:dashed;margin-bottom:14px">
+      <h2 style="font-size:0.95rem">現場快速新增物品（所有同仁可用）</h2>
+      <form id="quickAddItemForm">
+        <div class="form-group">
+          <label for="qaCategory">組別 *（可選既有組別或直接輸入新組別）</label>
+          <input id="qaCategory" list="categorySuggestions" required placeholder="例如：檢驗組、品保組、通用耗材">
+        </div>
+        <div class="form-group">
+          <label for="qaName">物品名稱 *</label>
+          <input id="qaName" required placeholder="例如：離心管">
+        </div>
+        <div class="form-group">
+          <label for="qaSpec">規格 *</label>
+          <input id="qaSpec" required placeholder="例如：15mL">
+        </div>
+        <div class="form-group">
+          <label for="qaUnit">固定單位 *</label>
+          <input id="qaUnit" required placeholder="例如：箱 / 包 / 盒">
+        </div>
+        <div class="form-group">
+          <label for="qaSafety">安全庫存（預設 0）</label>
+          <input id="qaSafety" type="number" inputmode="numeric" min="0" value="0">
+        </div>
+        <button type="submit" class="btn btn-primary" style="min-height:42px">建立品項並自動帶入入庫</button>
+      </form>
+    </div>
+
     <form id="inboundForm">
       <div class="form-group">
-        <label for="inItem">物品 *</label>
-        <select id="inItem" required></select>
+        <label for="inDate">入庫日期 *</label>
+        <input id="inDate" type="date" required>
+      </div>
+      <div class="form-group">
+        <label for="inHandler">入庫人 *</label>
+        <input id="inHandler" type="text" maxlength="120" required placeholder="預設帶入登入者姓名">
+      </div>
+      <div class="form-group">
+        <label for="inCategory">1. 先選擇組別 *</label>
+        <select id="inCategory" required></select>
+      </div>
+      <div class="form-group">
+        <label for="inItem">2. 選擇該組物品 *</label>
+        <select id="inItem" required disabled></select>
       </div>
       <div id="inItemInfo" class="info-strip hidden"></div>
       <div class="form-group">
@@ -76,8 +123,12 @@
     <h2>出庫登記 (OUT)</h2>
     <form id="outboundForm">
       <div class="form-group">
-        <label for="outItem">物品 *</label>
-        <select id="outItem" required></select>
+        <label for="outCategory">1. 先選擇組別 *</label>
+        <select id="outCategory" required></select>
+      </div>
+      <div class="form-group">
+        <label for="outItem">2. 選擇該組物品 *</label>
+        <select id="outItem" required disabled></select>
       </div>
       <div id="outItemInfo" class="info-strip hidden"></div>
       <div class="form-group">
@@ -133,7 +184,8 @@
 
     <div id="atab-items" class="atab-panel">
       <form id="createItemForm">
-        <div class="form-group"><label for="admItemId">物品編號 *</label><input id="admItemId" required placeholder="例如：WH001"></div>
+        <div class="form-group"><label for="admCategory">組別 *（可選既有組別或自由輸入）</label><input id="admCategory" list="categorySuggestions" required placeholder="例如：檢驗組、品保組"></div>
+        <div class="form-group"><label for="admItemId">物品編號（留空將自動產生 WH00X）</label><input id="admItemId" placeholder="留空自動產號，或自訂如 WH001"></div>
         <div class="form-group"><label for="admItemName">物品名稱 *</label><input id="admItemName" required placeholder="例如：離心管"></div>
         <div class="form-group"><label for="admSpec">規格 *</label><input id="admSpec" required placeholder="例如：15mL"></div>
         <div class="form-group"><label for="admUnit">固定單位 *</label><input id="admUnit" required placeholder="例如：箱 / 包"></div>

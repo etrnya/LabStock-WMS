@@ -257,3 +257,51 @@ test('Inventory Audit: recordCount never mutates Stock directly; applyAdjustment
   assert.equal(applied.inventory.Status, 'COMPLETED');
   assert.equal(applied.adjustment.stock.Current_Stock, 8);
 });
+
+test('Category grouping, auto Item_ID, duplicate name+spec guard, and inbound date/handler', () => {
+  const { items, stock, txns, user } = setupEnv();
+  // USER can quick-add item with auto-generated Item_ID and Category
+  const item1 = items.createItem(
+    { category: '檢驗組', itemName: '離心管', specification: '15mL', unit: '箱', safetyStock: 5 },
+    user
+  );
+  assert.equal(item1.Item_ID, 'WH001');
+  assert.equal(item1.Category, '檢驗組');
+
+  // Duplicate name + specification (case-insensitive) must be rejected
+  assert.throws(
+    () =>
+      items.createItem(
+        { category: '品保組', itemName: '離心管', specification: '15ml', unit: '箱' },
+        user
+      ),
+    (err) => err.code === 'DUPLICATE_REQUEST'
+  );
+
+  const item2 = items.createItem(
+    { category: '品保組', itemName: '尿瓶', specification: '一般規格', unit: '包' },
+    user
+  );
+  assert.equal(item2.Item_ID, 'WH002');
+
+  // Inbound with explicit transactionDate and handlerName
+  const res = txns.submitInbound(
+    {
+      requestId: 'req-cat-1',
+      itemId: 'WH001',
+      quantity: 12,
+      transactionDate: '2026-12-28',
+      handlerName: '林小華',
+      counterparty: '首府大學',
+    },
+    user
+  );
+  assert.equal(res.transaction.Transaction_Date, '2026-12-28');
+  assert.equal(res.transaction.Handler_Name, '林小華');
+
+  // Stock list filters strictly by Category
+  const onlyLab = stock.getStockList({ category: '檢驗組' });
+  assert.equal(onlyLab.total, 1);
+  assert.equal(onlyLab.items[0].itemId, 'WH001');
+  assert.equal(onlyLab.items[0].category, '檢驗組');
+});

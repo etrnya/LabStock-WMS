@@ -4,6 +4,7 @@
 !.clasp.example.json
 .clasprc.json
 .local_links.md
+*.local.html
 .env
 .env.*
 !.env.example
