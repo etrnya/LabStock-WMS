@@ -3,6 +3,7 @@
 .clasp.*.json
 !.clasp.example.json
 .clasprc.json
+.local_links.md
 .env
 .env.*
 !.env.example

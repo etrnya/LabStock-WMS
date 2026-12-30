@@ -1,0 +1,499 @@
+<script>
+(function () {
+  var state = {
+    user: null,
+    config: null,
+    stockItems: [],
+    pendingAction: null,
+    inRequestId: null,
+    outRequestId: null
+  };
+
+  function genUuid() {
+    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    return 'req-' + Date.now() + '-' + Math.random().toString(16).slice(2, 10);
+  }
+
+  function callApi(fnName, arg) {
+    return new Promise(function (resolve, reject) {
+      if (!window.google || !google.script || !google.script.run) {
+        reject(new Error('非 Google Apps Script 執行環境。'));
+        return;
+      }
+      var runner = google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.success) resolve(res.data);
+          else reject((res && res.error) || { code: 'WRITE_FAILED', message: '操作失敗' });
+        })
+        .withFailureHandler(function (err) {
+          reject({ code: 'WRITE_FAILED', message: (err && err.message) || '連線逾時，請稍後重試。' });
+        });
+      if (arg === undefined) runner[fnName]();
+      else runner[fnName](arg);
+    });
+  }
+
+  function clearEl(el) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  var toastTimer = null;
+  function showToast(msg, isError) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast' + (isError ? ' error' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.add('hidden'); }, 3600);
+  }
+
+  function statusBadge(status) {
+    if (status === 'ZERO') return el('span', 'badge badge-zero', '⛔ 零庫存');
+    if (status === 'LOW') return el('span', 'badge badge-low', '⚠️ 低庫存');
+    return el('span', 'badge badge-normal', '✓ 正常');
+  }
+
+  function switchPage(pageName) {
+    var pages = document.querySelectorAll('.page-section');
+    for (var i = 0; i < pages.length; i++) {
+      pages[i].classList.toggle('active', pages[i].id === 'page-' + pageName);
+    }
+    var navs = document.querySelectorAll('.nav-item');
+    for (var j = 0; j < navs.length; j++) {
+      navs[j].classList.toggle('active', navs[j].getAttribute('data-page') === pageName);
+    }
+    if (pageName === 'history') loadHistory();
+    if (pageName === 'admin') loadInventoryRecords();
+  }
+
+  function populateSelects() {
+    var activeItems = state.stockItems.filter(function (x) { return x.itemStatus === 'ACTIVE'; });
+    var ids = ['inItem', 'outItem', 'openItem', 'invItem'];
+    for (var i = 0; i < ids.length; i++) {
+      var sel = document.getElementById(ids[i]);
+      if (!sel) continue;
+      var prev = sel.value;
+      clearEl(sel);
+      sel.appendChild(el('option', '', '-- 請選擇物品 --'));
+      sel.firstChild.value = '';
+      for (var j = 0; j < activeItems.length; j++) {
+        var it = activeItems[j];
+        var opt = el('option', '', it.itemId + ' | ' + it.itemName + ' (' + it.specification + ') - 庫存 ' + it.currentStock + ' ' + it.unit);
+        opt.value = it.itemId;
+        sel.appendChild(opt);
+      }
+      if (prev) sel.value = prev;
+    }
+    updateItemInfo('inItem', 'inItemInfo');
+    updateItemInfo('outItem', 'outItemInfo');
+  }
+
+  function findStockItem(itemId) {
+    for (var i = 0; i < state.stockItems.length; i++) {
+      if (state.stockItems[i].itemId === itemId) return state.stockItems[i];
+    }
+    return null;
+  }
+
+  function updateItemInfo(selectId, infoId) {
+    var itemId = document.getElementById(selectId).value;
+    var box = document.getElementById(infoId);
+    var it = findStockItem(itemId);
+    if (!it) { box.classList.add('hidden'); return; }
+    box.textContent = '目前庫存：' + it.currentStock + ' ' + it.unit + '（安全庫存：' + it.safetyStock + ' ' + it.unit + '）';
+    box.classList.remove('hidden');
+  }
+
+  function renderStockList() {
+    var kw = document.getElementById('stockKeyword').value.trim().toLowerCase();
+    var st = document.getElementById('stockStatusFilter').value;
+    var container = document.getElementById('stockListContainer');
+    clearEl(container);
+
+    var filtered = state.stockItems.filter(function (it) {
+      if (st !== 'ALL' && it.stockStatus !== st) return false;
+      if (kw) {
+        var hay = (it.itemId + ' ' + it.itemName + ' ' + it.specification).toLowerCase();
+        if (hay.indexOf(kw) === -1) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      container.appendChild(el('div', 'form-hint', '查無符合條件的物品。'));
+      return;
+    }
+
+    for (var i = 0; i < filtered.length; i++) {
+      (function (it) {
+        var row = el('div', 'list-item');
+        var left = el('div');
+        left.appendChild(el('div', 'list-item-title', it.itemName + ' · ' + it.specification));
+        left.appendChild(el('div', 'list-item-sub', it.itemId + ' ｜ 庫存：' + it.currentStock + ' ' + it.unit + '（安全：' + it.safetyStock + '）'));
+        row.appendChild(left);
+        row.appendChild(statusBadge(it.stockStatus));
+        row.addEventListener('click', function () { openStockDetail(it.itemId); });
+        container.appendChild(row);
+      })(filtered[i]);
+    }
+  }
+
+  function openStockDetail(itemId) {
+    callApi('getStockDetail', itemId).then(function (data) {
+      document.getElementById('detailTitle').textContent = data.item.Item_Name + ' (' + data.item.Specification + ')';
+      var body = document.getElementById('detailBody');
+      clearEl(body);
+      var rows = [
+        ['物品編號', data.item.Item_ID],
+        ['權威庫存', data.stock.Current_Stock + ' ' + data.item.Unit],
+        ['安全庫存', data.item.Safety_Stock + ' ' + data.item.Unit],
+        ['狀態', data.stock.Stock_Status],
+        ['最近異動', data.stock.Last_Transaction_At || '無']
+      ];
+      for (var i = 0; i < rows.length; i++) {
+        var r = el('div', 'summary-row');
+        r.appendChild(el('span', '', rows[i][0]));
+        r.appendChild(el('strong', '', rows[i][1]));
+        body.appendChild(r);
+      }
+      body.appendChild(el('strong', '', '近期交易（最多 10 筆）'));
+      var txns = (data.recentTransactions || []).slice(0, 10);
+      if (txns.length === 0) body.appendChild(el('div', 'form-hint', '尚無交易紀錄'));
+      for (var j = 0; j < txns.length; j++) {
+        var t = txns[j];
+        body.appendChild(el('div', 'list-item-sub', t.Timestamp + '｜' + t.Type + ' ' + t.Quantity + t.Unit + '｜' + t.Operator_Name + '｜' + t.Transaction_ID));
+      }
+      document.getElementById('detailModal').classList.remove('hidden');
+    }).catch(function (e) { showToast(e.message || '讀取明細失敗', true); });
+  }
+
+  function renderTxns(containerId, list) {
+    var box = document.getElementById(containerId);
+    clearEl(box);
+    if (!list || list.length === 0) {
+      box.appendChild(el('div', 'form-hint', '目前尚無異動紀錄。'));
+      return;
+    }
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      var row = el('div', 'list-item');
+      row.style.cursor = 'default';
+      var left = el('div');
+      left.appendChild(el('div', 'list-item-title', t.Item_ID + ' ｜ 數量 ' + t.Quantity + ' ' + t.Unit));
+      left.appendChild(el('div', 'list-item-sub', t.Timestamp + ' ｜ 操作人：' + t.Operator_Name + (t.Counterparty ? ' ｜ 對象：' + t.Counterparty : '')));
+      left.appendChild(el('div', 'list-item-sub', '單號：' + t.Transaction_ID + (t.Reversal_Of ? '（沖銷：' + t.Reversal_Of + '）' : '')));
+      row.appendChild(left);
+      row.appendChild(el('span', 'badge badge-type', t.Type + (t.Adjustment_Direction ? ' ' + t.Adjustment_Direction : '')));
+      box.appendChild(row);
+    }
+  }
+
+  function loadHistory() {
+    var typeVal = document.getElementById('histTypeFilter').value;
+    callApi('getTransactions', { type: typeVal, page: 1, pageSize: 50 }).then(function (data) {
+      renderTxns('historyListContainer', data.items);
+    }).catch(function (e) { showToast(e.message || '讀取交易紀錄失敗', true); });
+  }
+
+  function loadInventoryRecords() {
+    if (!state.user || state.user.role !== 'ADMIN') return;
+    callApi('getInventoryRecords').then(function (rows) {
+      var box = document.getElementById('inventoryRecordsList');
+      clearEl(box);
+      if (!rows || rows.length === 0) {
+        box.appendChild(el('div', 'form-hint', '尚無盤點紀錄。'));
+        return;
+      }
+      for (var i = 0; i < rows.length; i++) {
+        (function (rec) {
+          var card = el('div', 'list-item');
+          card.style.cursor = 'default';
+          var left = el('div');
+          left.appendChild(el('div', 'list-item-title', rec.Inventory_ID + ' ｜ ' + rec.Item_ID));
+          left.appendChild(el('div', 'list-item-sub', '帳面 ' + rec.System_Quantity + ' / 實盤 ' + rec.Actual_Quantity + ' / 差異 ' + rec.Difference + ' ｜ ' + rec.Status));
+          card.appendChild(left);
+          if (rec.Status === 'PENDING' && Number(rec.Difference) !== 0) {
+            var btn = el('button', 'btn btn-primary', '核准調整');
+            btn.style.width = 'auto';
+            btn.addEventListener('click', function () {
+              btn.disabled = true;
+              callApi('applyInventoryAdjustment', { inventoryId: rec.Inventory_ID, requestId: genUuid() })
+                .then(function () { showToast('盤點調整已入帳'); refreshAll(); loadInventoryRecords(); })
+                .catch(function (e) { btn.disabled = false; showToast(e.message || '調整失敗', true); });
+            });
+            card.appendChild(btn);
+          }
+          box.appendChild(card);
+        })(rows[i]);
+      }
+    }).catch(function () {});
+  }
+
+  function openConfirm(title, summaryPairs, onConfirm) {
+    document.getElementById('confirmTitle').textContent = title;
+    var box = document.getElementById('confirmSummary');
+    clearEl(box);
+    for (var i = 0; i < summaryPairs.length; i++) {
+      var r = el('div', 'summary-row');
+      r.appendChild(el('span', '', summaryPairs[i][0]));
+      r.appendChild(el('strong', '', summaryPairs[i][1]));
+      box.appendChild(r);
+    }
+    state.pendingAction = onConfirm;
+    document.getElementById('confirmModal').classList.remove('hidden');
+  }
+
+  function refreshAll() {
+    Promise.all([
+      callApi('getAppConfig'),
+      callApi('getCurrentUser'),
+      callApi('getStockList', { page: 1, pageSize: 200 }),
+      callApi('getTransactions', { page: 1, pageSize: 10 })
+    ]).then(function (results) {
+      state.config = results[0];
+      state.user = results[1];
+      state.stockItems = results[2].items || [];
+
+      document.getElementById('sysName').textContent = state.config.systemName;
+      document.getElementById('userMeta').textContent = state.user.name + ' (' + state.user.role + ')';
+      if (state.user.role === 'ADMIN') {
+        document.getElementById('navAdmin').classList.remove('hidden');
+      }
+
+      var banner = document.getElementById('globalBanner');
+      if (state.config.maintenanceMode) {
+        banner.textContent = '⚠️ 系統目前處於維護模式，暫停進出庫交易。';
+        banner.className = 'banner error';
+      } else if (state.config.cacheState === 'STALE_RECOVERY_REQUIRED') {
+        banner.textContent = '⚠️ 庫存快取待同步：請管理者於「管理 ➔ 重建與匯出」執行 rebuildStock()。';
+        banner.className = 'banner';
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      var lowCnt = 0, zeroCnt = 0;
+      for (var i = 0; i < state.stockItems.length; i++) {
+        if (state.stockItems[i].stockStatus === 'LOW') lowCnt++;
+        if (state.stockItems[i].stockStatus === 'ZERO') zeroCnt++;
+      }
+      document.getElementById('kpiTotalItems').textContent = state.stockItems.length;
+      document.getElementById('kpiLowStock').textContent = lowCnt;
+      document.getElementById('kpiZeroStock').textContent = zeroCnt;
+
+      populateSelects();
+      renderStockList();
+      renderTxns('homeRecentList', results[3].items);
+    }).catch(function (err) {
+      var banner = document.getElementById('globalBanner');
+      banner.textContent = '無法載入系統：' + (err.message || err.code || '權限不足');
+      banner.className = 'banner error';
+    });
+  }
+
+  function downloadCsv(filename, rows) {
+    if (!rows || rows.length === 0) { showToast('無可匯出資料', true); return; }
+    var keys = Object.keys(rows[0]);
+    var lines = [keys.join(',')];
+    for (var i = 0; i < rows.length; i++) {
+      var vals = keys.map(function (k) {
+        var s = String(rows[i][k] === null || rows[i][k] === undefined ? '' : rows[i][k]).replace(/"/g, '""');
+        return '"' + s + '"';
+      });
+      lines.push(vals.join(','));
+    }
+    var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  // Event bindings
+  var navs = document.querySelectorAll('.nav-item');
+  for (var i = 0; i < navs.length; i++) {
+    navs[i].addEventListener('click', function () { switchPage(this.getAttribute('data-page')); });
+  }
+  document.getElementById('btnHomeInbound').addEventListener('click', function () { switchPage('inbound'); });
+  document.getElementById('btnHomeOutbound').addEventListener('click', function () { switchPage('outbound'); });
+  document.getElementById('btnGlobalRefresh').addEventListener('click', refreshAll);
+  document.getElementById('stockKeyword').addEventListener('input', renderStockList);
+  document.getElementById('stockStatusFilter').addEventListener('change', renderStockList);
+  document.getElementById('inItem').addEventListener('change', function () { updateItemInfo('inItem', 'inItemInfo'); });
+  document.getElementById('outItem').addEventListener('change', function () { updateItemInfo('outItem', 'outItemInfo'); });
+  document.getElementById('btnHistRefresh').addEventListener('click', loadHistory);
+  document.getElementById('btnDetailClose').addEventListener('click', function () { document.getElementById('detailModal').classList.add('hidden'); });
+  document.getElementById('btnConfirmCancel').addEventListener('click', function () { document.getElementById('confirmModal').classList.add('hidden'); });
+
+  document.getElementById('btnConfirmSubmit').addEventListener('click', function () {
+    if (!state.pendingAction) return;
+    var btn = this;
+    btn.disabled = true;
+    state.pendingAction().finally(function () {
+      btn.disabled = false;
+      document.getElementById('confirmModal').classList.add('hidden');
+    });
+  });
+
+  document.getElementById('inboundForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var itemId = document.getElementById('inItem').value;
+    var it = findStockItem(itemId);
+    var qty = Number(document.getElementById('inQty').value);
+    if (!it || !Number.isInteger(qty) || qty <= 0) { showToast('請選擇物品並輸入正整數數量', true); return; }
+    if (!state.inRequestId) state.inRequestId = genUuid();
+    var payload = {
+      requestId: state.inRequestId,
+      itemId: itemId,
+      unit: it.unit,
+      quantity: qty,
+      counterparty: document.getElementById('inCounterparty').value.trim(),
+      note: document.getElementById('inNote').value.trim()
+    };
+    openConfirm('確認入庫摘要', [
+      ['交易類型', '入庫 (IN)'],
+      ['物品', it.itemName + ' (' + it.specification + ')'],
+      ['入庫數量', '+' + qty + ' ' + it.unit],
+      ['來源', payload.counterparty || '（未填）']
+    ], function () {
+      return callApi('submitInbound', payload).then(function (res) {
+        state.inRequestId = null;
+        document.getElementById('inboundForm').reset();
+        updateItemInfo('inItem', 'inItemInfo');
+        showToast('入庫成功！單號 ' + res.transaction.Transaction_ID + '，最新庫存 ' + res.stock.Current_Stock + ' ' + it.unit);
+        refreshAll();
+      }).catch(function (e) {
+        showToast((e.message || '入庫失敗') + '（表單已保留，可安全重試）', true);
+      });
+    });
+  });
+
+  document.getElementById('outboundForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var itemId = document.getElementById('outItem').value;
+    var it = findStockItem(itemId);
+    var qty = Number(document.getElementById('outQty').value);
+    var cp = document.getElementById('outCounterparty').value.trim();
+    if (!it || !Number.isInteger(qty) || qty <= 0 || !cp) { showToast('請完整填寫物品、正整數數量與領用人', true); return; }
+    if (!state.outRequestId) state.outRequestId = genUuid();
+    var payload = {
+      requestId: state.outRequestId,
+      itemId: itemId,
+      unit: it.unit,
+      quantity: qty,
+      counterparty: cp,
+      purpose: document.getElementById('outPurpose').value.trim(),
+      note: document.getElementById('outNote').value.trim()
+    };
+    openConfirm('確認出庫摘要', [
+      ['交易類型', '出庫 (OUT)'],
+      ['物品', it.itemName + ' (' + it.specification + ')'],
+      ['目前庫存', it.currentStock + ' ' + it.unit],
+      ['領用數量', '-' + qty + ' ' + it.unit],
+      ['領用人', cp]
+    ], function () {
+      return callApi('submitOutbound', payload).then(function (res) {
+        state.outRequestId = null;
+        document.getElementById('outboundForm').reset();
+        updateItemInfo('outItem', 'outItemInfo');
+        showToast('出庫成功！單號 ' + res.transaction.Transaction_ID + '，剩餘庫存 ' + res.stock.Current_Stock + ' ' + it.unit);
+        refreshAll();
+      }).catch(function (e) {
+        showToast((e.message || '出庫失敗') + '（表單已保留）', true);
+      });
+    });
+  });
+
+  // Admin sub-tabs & forms
+  var atabs = document.querySelectorAll('.admin-tab');
+  for (var k = 0; k < atabs.length; k++) {
+    atabs[k].addEventListener('click', function () {
+      var t = this.getAttribute('data-atab');
+      for (var x = 0; x < atabs.length; x++) atabs[x].classList.toggle('active', atabs[x] === this);
+      var panels = document.querySelectorAll('.atab-panel');
+      for (var y = 0; y < panels.length; y++) panels[y].classList.toggle('hidden', panels[y].id !== 'atab-' + t);
+    });
+  }
+
+  document.getElementById('createItemForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    callApi('createItem', {
+      itemId: document.getElementById('admItemId').value.trim(),
+      itemName: document.getElementById('admItemName').value.trim(),
+      specification: document.getElementById('admSpec').value.trim(),
+      unit: document.getElementById('admUnit').value.trim(),
+      safetyStock: Number(document.getElementById('admSafety').value)
+    }).then(function () {
+      document.getElementById('createItemForm').reset();
+      showToast('新增物品成功');
+      refreshAll();
+    }).catch(function (e) { showToast(e.message || '新增失敗', true); });
+  });
+
+  document.getElementById('openingForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    callApi('createOpening', {
+      requestId: genUuid(),
+      itemId: document.getElementById('openItem').value,
+      quantity: Number(document.getElementById('openQty').value),
+      note: document.getElementById('openNote').value.trim()
+    }).then(function (res) {
+      document.getElementById('openingForm').reset();
+      showToast('期初庫存已建立：' + res.transaction.Transaction_ID);
+      refreshAll();
+    }).catch(function (e) { showToast(e.message || '期初建立失敗', true); });
+  });
+
+  document.getElementById('inventoryCountForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    callApi('recordInventoryCount', {
+      itemId: document.getElementById('invItem').value,
+      actualQuantity: Number(document.getElementById('invActual').value),
+      note: document.getElementById('invNote').value.trim()
+    }).then(function () {
+      document.getElementById('inventoryCountForm').reset();
+      showToast('盤點數量已紀錄（未直接改動庫存，需核准調整）');
+      loadInventoryRecords();
+    }).catch(function (e) { showToast(e.message || '盤點紀錄失敗', true); });
+  });
+
+  document.getElementById('reversalForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    callApi('reverseTransaction', {
+      requestId: genUuid(),
+      targetTransactionId: document.getElementById('revTxnId').value.trim(),
+      reason: document.getElementById('revReason').value.trim()
+    }).then(function (res) {
+      document.getElementById('reversalForm').reset();
+      showToast('沖銷成功！沖銷單號：' + res.transaction.Transaction_ID);
+      refreshAll();
+    }).catch(function (e) { showToast(e.message || '沖銷失敗', true); });
+  });
+
+  document.getElementById('btnRebuildStock').addEventListener('click', function () {
+    callApi('rebuildStock').then(function (res) {
+      showToast('庫存重建完成（共 ' + res.rebuiltCount + ' 品項，狀態：' + res.cacheState + '）');
+      refreshAll();
+    }).catch(function (e) { showToast(e.message || '重建失敗', true); });
+  });
+
+  document.getElementById('btnExportCsv').addEventListener('click', function () {
+    callApi('exportInventory').then(function (data) {
+      downloadCsv('LabStock_Stock.csv', data.stock);
+      downloadCsv('LabStock_Transactions.csv', data.transactions);
+      showToast('已匯出庫存與交易流水帳 CSV');
+    }).catch(function (e) { showToast(e.message || '匯出失敗', true); });
+  });
+
+  refreshAll();
+})();
+</script>

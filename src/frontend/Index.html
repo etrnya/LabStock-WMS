@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>LabStock-WMS 倉庫管理系統</title>
+  <?!= include('frontend/CSS'); ?>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <div>
+        <div id="sysName" class="brand-title">LabStock-WMS</div>
+        <div id="userMeta" class="brand-sub">身分驗證中...</div>
+      </div>
+    </div>
+    <button id="btnGlobalRefresh" class="btn-icon" type="button" title="重新整理">↻</button>
+  </header>
+
+  <div id="globalBanner" class="banner hidden" role="alert"></div>
+
+  <main class="container">
+    <?!= include('frontend/Components'); ?>
+  </main>
+
+  <nav class="bottom-nav" aria-label="主導覽列">
+    <button type="button" class="nav-item active" data-page="home">首頁</button>
+    <button type="button" class="nav-item" data-page="stock">庫存</button>
+    <button type="button" class="nav-item" data-page="inbound">入庫</button>
+    <button type="button" class="nav-item" data-page="outbound">出庫</button>
+    <button type="button" class="nav-item" data-page="history">紀錄</button>
+    <button type="button" class="nav-item hidden" id="navAdmin" data-page="admin">管理</button>
+  </nav>
+
+  <!-- Confirm Summary Modal -->
+  <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3 id="confirmTitle">確認交易內容</h3>
+      <div id="confirmSummary" class="summary-list"></div>
+      <div class="modal-actions">
+        <button id="btnConfirmCancel" type="button" class="btn btn-secondary">返回修改</button>
+        <button id="btnConfirmSubmit" type="button" class="btn btn-primary">確認送出</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Item Detail Modal -->
+  <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3 id="detailTitle">物品庫存明細</h3>
+      <div id="detailBody" class="summary-list"></div>
+      <div class="modal-actions">
+        <button id="btnDetailClose" type="button" class="btn btn-secondary">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <?!= include('frontend/JavaScript'); ?>
+</body>
+</html>

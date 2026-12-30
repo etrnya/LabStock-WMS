@@ -194,3 +194,36 @@ function exportInventory() {
     return handleApiError(e);
   }
 }
+
+function getInventoryRecords() {
+  try {
+    var c = _ctx_();
+    c.auth.requireUser('ADMIN');
+    return okResponse(c.store.getAllRecords('Inventory').reverse().slice(0, 100));
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+function recordInventoryCount(payload) {
+  try {
+    var c = _ctx_();
+    var admin = c.auth.requireUser('ADMIN');
+    return okResponse(c.inventory.recordCount(payload || {}, admin));
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+function applyInventoryAdjustment(payload) {
+  try {
+    var c = _ctx_();
+    var admin = c.auth.requireUser('ADMIN');
+    var p = payload || {};
+    return okResponse(
+      c.inventory.applyAdjustmentFromCount(p.inventoryId, p.requestId, admin)
+    );
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

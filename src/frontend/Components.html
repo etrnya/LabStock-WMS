@@ -1,0 +1,176 @@
+<!-- Page 1: Home -->
+<section id="page-home" class="page-section active">
+  <div class="kpi-grid">
+    <div class="kpi-box">
+      <div id="kpiTotalItems" class="kpi-val">-</div>
+      <div class="kpi-label">總品項數</div>
+    </div>
+    <div class="kpi-box">
+      <div id="kpiLowStock" class="kpi-val warn">-</div>
+      <div class="kpi-label">低庫存警示</div>
+    </div>
+    <div class="kpi-box">
+      <div id="kpiZeroStock" class="kpi-val danger">-</div>
+      <div class="kpi-label">零庫存品項</div>
+    </div>
+  </div>
+
+  <div class="quick-actions">
+    <button type="button" class="btn btn-primary" id="btnHomeInbound">＋ 入庫登記</button>
+    <button type="button" class="btn btn-outbound" id="btnHomeOutbound">－ 出庫登記</button>
+  </div>
+
+  <div class="card">
+    <h2>最近異動紀錄</h2>
+    <div id="homeRecentList">載入中...</div>
+  </div>
+</section>
+
+<!-- Page 2: Stock -->
+<section id="page-stock" class="page-section">
+  <div class="card">
+    <h2>庫存總覽與搜尋</h2>
+    <div class="filter-row">
+      <input id="stockKeyword" type="search" placeholder="搜尋物品編號、名稱或規格...">
+      <select id="stockStatusFilter">
+        <option value="ALL">全部狀態</option>
+        <option value="LOW">低庫存</option>
+        <option value="ZERO">零庫存</option>
+        <option value="NORMAL">正常</option>
+      </select>
+    </div>
+    <div id="stockListContainer">載入中...</div>
+  </div>
+</section>
+
+<!-- Page 3: Inbound -->
+<section id="page-inbound" class="page-section">
+  <div class="card">
+    <h2>入庫登記 (IN)</h2>
+    <form id="inboundForm">
+      <div class="form-group">
+        <label for="inItem">物品 *</label>
+        <select id="inItem" required></select>
+      </div>
+      <div id="inItemInfo" class="info-strip hidden"></div>
+      <div class="form-group">
+        <label for="inQty">入庫數量（正整數）*</label>
+        <input id="inQty" type="number" inputmode="numeric" min="1" step="1" required placeholder="請輸入整數數量">
+      </div>
+      <div class="form-group">
+        <label for="inCounterparty">供應來源（選填）</label>
+        <input id="inCounterparty" type="text" maxlength="120" placeholder="例如：供應商／單位名稱">
+      </div>
+      <div class="form-group">
+        <label for="inNote">備註（選填）</label>
+        <input id="inNote" type="text" maxlength="300" placeholder="選填備註">
+      </div>
+      <button id="btnInboundSubmit" type="submit" class="btn btn-primary">預覽並確認入庫</button>
+    </form>
+  </div>
+</section>
+
+<!-- Page 4: Outbound -->
+<section id="page-outbound" class="page-section">
+  <div class="card">
+    <h2>出庫登記 (OUT)</h2>
+    <form id="outboundForm">
+      <div class="form-group">
+        <label for="outItem">物品 *</label>
+        <select id="outItem" required></select>
+      </div>
+      <div id="outItemInfo" class="info-strip hidden"></div>
+      <div class="form-group">
+        <label for="outQty">領用數量（正整數）*</label>
+        <input id="outQty" type="number" inputmode="numeric" min="1" step="1" required placeholder="請輸入整數數量">
+      </div>
+      <div class="form-group">
+        <label for="outCounterparty">領用人姓名 *</label>
+        <input id="outCounterparty" type="text" maxlength="120" required placeholder="請填寫領用人姓名">
+      </div>
+      <div class="form-group">
+        <label for="outPurpose">用途（選填）</label>
+        <input id="outPurpose" type="text" maxlength="120" placeholder="例如：檢驗耗材使用">
+      </div>
+      <div class="form-group">
+        <label for="outNote">備註（選填）</label>
+        <input id="outNote" type="text" maxlength="300" placeholder="選填備註">
+      </div>
+      <button id="btnOutboundSubmit" type="submit" class="btn btn-outbound">預覽並確認出庫</button>
+    </form>
+  </div>
+</section>
+
+<!-- Page 5: Transaction History -->
+<section id="page-history" class="page-section">
+  <div class="card">
+    <h2>交易流水帳（唯讀）</h2>
+    <div class="filter-row">
+      <select id="histTypeFilter">
+        <option value="">全部類型</option>
+        <option value="OPENING">期初 OPENING</option>
+        <option value="IN">入庫 IN</option>
+        <option value="OUT">出庫 OUT</option>
+        <option value="ADJUST">調整 ADJUST</option>
+        <option value="REVERSAL">沖銷 REVERSAL</option>
+      </select>
+      <button type="button" id="btnHistRefresh" class="btn btn-secondary" style="width:auto;min-height:44px">查詢</button>
+    </div>
+    <div id="historyListContainer">載入中...</div>
+  </div>
+</section>
+
+<!-- Page 6: Admin (ADMIN only) -->
+<section id="page-admin" class="page-section">
+  <div class="card">
+    <h2>管理者後台 (ADMIN)</h2>
+    <div class="admin-tabs">
+      <button type="button" class="admin-tab active" data-atab="items">物品與期初</button>
+      <button type="button" class="admin-tab" data-atab="inventory">盤點與調整</button>
+      <button type="button" class="admin-tab" data-atab="reversal">交易沖銷</button>
+      <button type="button" class="admin-tab" data-atab="maintenance">重建與匯出</button>
+    </div>
+
+    <div id="atab-items" class="atab-panel">
+      <form id="createItemForm">
+        <div class="form-group"><label for="admItemId">物品編號 *</label><input id="admItemId" required placeholder="例如：WH001"></div>
+        <div class="form-group"><label for="admItemName">物品名稱 *</label><input id="admItemName" required placeholder="例如：離心管"></div>
+        <div class="form-group"><label for="admSpec">規格 *</label><input id="admSpec" required placeholder="例如：15mL"></div>
+        <div class="form-group"><label for="admUnit">固定單位 *</label><input id="admUnit" required placeholder="例如：箱 / 包"></div>
+        <div class="form-group"><label for="admSafety">安全庫存 *</label><input id="admSafety" type="number" inputmode="numeric" min="0" value="0" required></div>
+        <button type="submit" class="btn btn-primary">新增物品</button>
+      </form>
+      <hr style="margin:18px 0;border:none;border-top:1px solid var(--border)">
+      <form id="openingForm">
+        <div class="form-group"><label for="openItem">建立期初庫存品項 *</label><select id="openItem" required></select></div>
+        <div class="form-group"><label for="openQty">期初數量 *</label><input id="openQty" type="number" inputmode="numeric" min="1" required></div>
+        <div class="form-group"><label for="openNote">備註</label><input id="openNote" placeholder="正式上線期初實盤"></div>
+        <button type="submit" class="btn btn-secondary">寫入 OPENING 期初交易</button>
+      </form>
+    </div>
+
+    <div id="atab-inventory" class="atab-panel hidden">
+      <form id="inventoryCountForm">
+        <div class="form-group"><label for="invItem">盤點品項 *</label><select id="invItem" required></select></div>
+        <div class="form-group"><label for="invActual">現場實際數量 *</label><input id="invActual" type="number" inputmode="numeric" min="0" required></div>
+        <div class="form-group"><label for="invNote">差異原因</label><input id="invNote" placeholder="破損、漏登等"></div>
+        <button type="submit" class="btn btn-primary">記錄盤點數量</button>
+      </form>
+      <div id="inventoryRecordsList" style="margin-top:14px"></div>
+    </div>
+
+    <div id="atab-reversal" class="atab-panel hidden">
+      <form id="reversalForm">
+        <div class="form-group"><label for="revTxnId">欲沖銷之原交易編號 (Transaction_ID) *</label><input id="revTxnId" required placeholder="TXN-YYYYMMDD-XXXXXXXX"></div>
+        <div class="form-group"><label for="revReason">沖銷原因 *</label><input id="revReason" required placeholder="例如：原輸入 20 箱誤植，應為 2 箱"></div>
+        <button type="submit" class="btn btn-danger">建立反向沖銷交易 (REVERSAL)</button>
+      </form>
+    </div>
+
+    <div id="atab-maintenance" class="atab-panel hidden">
+      <p class="form-hint" style="margin-bottom:12px">由不可變 Transactions 流水帳重新計算全表 Stock 快取，或匯出 UTF-8 CSV（Excel 可直接開啟）。</p>
+      <button type="button" id="btnRebuildStock" class="btn btn-primary" style="margin-bottom:10px">重新建立全部庫存快取 (rebuildStock)</button>
+      <button type="button" id="btnExportCsv" class="btn btn-secondary">匯出庫存與交易流水帳 (CSV / Excel)</button>
+    </div>
+  </div>
+</section>
