@@ -1,20 +1,23 @@
 <script>
 (function () {
+  var STORAGE_EMAIL_KEY = 'labstock_wms_user_email';
   var state = {
     user: null,
     config: null,
     stockItems: [],
     pendingAction: null,
     inRequestId: null,
-    outRequestId: null
+    outRequestId: null,
+    clientEmail: ''
   };
+  try { state.clientEmail = localStorage.getItem(STORAGE_EMAIL_KEY) || ''; } catch (e) {}
 
   function genUuid() {
     if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
     return 'req-' + Date.now() + '-' + Math.random().toString(16).slice(2, 10);
   }
 
-  function callApi(fnName, arg) {
+  function callApi(fnName, arg, arg2) {
     return new Promise(function (resolve, reject) {
       if (!window.google || !google.script || !google.script.run) {
         reject(new Error('非 Google Apps Script 執行環境。'));
@@ -28,8 +31,14 @@
         .withFailureHandler(function (err) {
           reject({ code: 'WRITE_FAILED', message: (err && err.message) || '連線逾時，請稍後重試。' });
         });
-      if (arg === undefined) runner[fnName]();
-      else runner[fnName](arg);
+      // Automatically attach registered clientEmail for USER-level calls when Session email is hidden
+      var sendArg = arg;
+      if (sendArg && typeof sendArg === 'object' && !Array.isArray(sendArg) && state.clientEmail) {
+        sendArg = Object.assign({}, sendArg, { _clientEmail: state.clientEmail });
+      }
+      if (arg === undefined && arg2 === undefined) runner[fnName]();
+      else if (arg2 === undefined) runner[fnName](sendArg);
+      else runner[fnName](sendArg, arg2);
     });
   }
 
@@ -245,7 +254,7 @@
   }
 
   function openStockDetail(itemId) {
-    callApi('getStockDetail', itemId).then(function (data) {
+    callApi('getStockDetail', itemId, state.clientEmail).then(function (data) {
       document.getElementById('detailTitle').textContent = data.item.Item_Name + ' (' + data.item.Specification + ')';
       var body = document.getElementById('detailBody');
       clearEl(body);
@@ -349,16 +358,40 @@
     document.getElementById('confirmModal').classList.remove('hidden');
   }
 
+  function openRegisterModal(prefillEmail) {
+    var emailInput = document.getElementById('regEmail');
+    if (prefillEmail) {
+      emailInput.value = prefillEmail;
+      emailInput.readOnly = true;
+    } else {
+      emailInput.value = state.clientEmail || '';
+      emailInput.readOnly = false;
+    }
+    document.getElementById('registerModal').classList.remove('hidden');
+  }
+
   function refreshAll(selectNewCategory, selectNewItemId) {
     Promise.all([
       callApi('getAppConfig'),
-      callApi('getCurrentUser'),
-      callApi('getStockList', { page: 1, pageSize: 200 }),
-      callApi('getTransactions', { page: 1, pageSize: 10 })
-    ]).then(function (results) {
-      state.config = results[0];
-      state.user = results[1];
-      state.stockItems = results[2].items || [];
+      callApi('getCurrentUser', state.clientEmail)
+    ]).then(function (authResults) {
+      state.config = authResults[0];
+      state.user = authResults[1];
+      document.getElementById('registerModal').classList.add('hidden');
+      try {
+        if (state.user && state.user.email) {
+          state.clientEmail = state.user.email;
+          localStorage.setItem(STORAGE_EMAIL_KEY, state.user.email);
+        }
+      } catch (e) {}
+
+      return Promise.all([
+        callApi('getStockList', { page: 1, pageSize: 200 }),
+        callApi('getTransactions', { page: 1, pageSize: 10 })
+      ]);
+    }).then(function (dataResults) {
+      if (!dataResults) return;
+      state.stockItems = dataResults[0].items || [];
 
       var displaySysName =
         !state.config.systemName || state.config.systemName === 'Warehouse Management System'
@@ -397,8 +430,13 @@
 
       populateSelects(selectNewCategory, selectNewItemId);
       renderStockList();
-      renderTxns('homeRecentList', results[3].items);
+      renderTxns('homeRecentList', dataResults[1].items);
     }).catch(function (err) {
+      if (err && err.code === 'AUTH_REQUIRED') {
+        document.getElementById('userMeta').textContent = '請先完成首次基本資料登記';
+        openRegisterModal(err.details && err.details.sessionEmail ? err.details.sessionEmail : '');
+        return;
+      }
       var banner = document.getElementById('globalBanner');
       banner.textContent = '無法載入系統：' + (err.message || err.code || '權限不足');
       banner.className = 'banner error';
@@ -464,6 +502,29 @@
   document.getElementById('btnHistRefresh').addEventListener('click', loadHistory);
   document.getElementById('btnDetailClose').addEventListener('click', function () { document.getElementById('detailModal').classList.add('hidden'); });
   document.getElementById('btnConfirmCancel').addEventListener('click', function () { document.getElementById('confirmModal').classList.add('hidden'); });
+
+  document.getElementById('registerForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var email = document.getElementById('regEmail').value.trim().toLowerCase();
+    var name = document.getElementById('regName').value.trim();
+    if (!email || email.indexOf('@') === -1) { showToast('請輸入有效的 Google 帳號 Email', true); return; }
+    if (!name) { showToast('請輸入您的姓名', true); return; }
+    var btn = document.getElementById('btnRegisterSubmit');
+    btn.disabled = true;
+    btn.textContent = '⏳ 登記中...';
+    callApi('registerSelfUser', { email: email, name: name }).then(function (u) {
+      state.clientEmail = u.email;
+      try { localStorage.setItem(STORAGE_EMAIL_KEY, u.email); } catch (e) {}
+      document.getElementById('registerModal').classList.add('hidden');
+      showToast('歡迎 ' + u.name + '！基本資料已完成登記。');
+      refreshAll();
+    }).catch(function (e) {
+      showToast((e && e.message) || '登記失敗，請檢查輸入資料', true);
+    }).finally(function () {
+      btn.disabled = false;
+      btn.textContent = '完成登記並開始使用';
+    });
+  });
 
   document.getElementById('btnConfirmSubmit').addEventListener('click', function () {
     if (!state.pendingAction) return;

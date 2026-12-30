@@ -41,10 +41,19 @@ function getAppConfig() {
   }
 }
 
-function getCurrentUser() {
+function registerSelfUser(payload) {
   try {
     var c = _ctx_();
-    return okResponse(c.auth.requireUser('USER'));
+    return okResponse(c.auth.registerSelfUser(payload || {}));
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+function getCurrentUser(clientEmail) {
+  try {
+    var c = _ctx_();
+    return okResponse(c.auth.requireUser('USER', clientEmail));
   } catch (e) {
     return handleApiError(e);
   }
@@ -53,8 +62,9 @@ function getCurrentUser() {
 function getItems(filter) {
   try {
     var c = _ctx_();
-    c.auth.requireUser('USER');
-    return okResponse(c.items.getItems(filter));
+    var f = filter || {};
+    c.auth.requireUser('USER', f._clientEmail);
+    return okResponse(c.items.getItems(f));
   } catch (e) {
     return handleApiError(e);
   }
@@ -63,17 +73,18 @@ function getItems(filter) {
 function getStockList(query) {
   try {
     var c = _ctx_();
-    c.auth.requireUser('USER');
-    return okResponse(c.stock.getStockList(query));
+    var q = query || {};
+    c.auth.requireUser('USER', q._clientEmail);
+    return okResponse(c.stock.getStockList(q));
   } catch (e) {
     return handleApiError(e);
   }
 }
 
-function getStockDetail(itemId) {
+function getStockDetail(itemId, clientEmail) {
   try {
     var c = _ctx_();
-    c.auth.requireUser('USER');
+    c.auth.requireUser('USER', clientEmail);
     return okResponse(c.stock.getStockDetail(itemId));
   } catch (e) {
     return handleApiError(e);
@@ -83,8 +94,9 @@ function getStockDetail(itemId) {
 function submitInbound(payload) {
   try {
     var c = _ctx_();
-    var user = c.auth.requireUser('USER');
-    return okResponse(c.txns.submitInbound(payload || {}, user));
+    var p = payload || {};
+    var user = c.auth.requireUser('USER', p._clientEmail);
+    return okResponse(c.txns.submitInbound(p, user));
   } catch (e) {
     return handleApiError(e);
   }
@@ -93,8 +105,9 @@ function submitInbound(payload) {
 function submitOutbound(payload) {
   try {
     var c = _ctx_();
-    var user = c.auth.requireUser('USER');
-    return okResponse(c.txns.submitOutbound(payload || {}, user));
+    var p = payload || {};
+    var user = c.auth.requireUser('USER', p._clientEmail);
+    return okResponse(c.txns.submitOutbound(p, user));
   } catch (e) {
     return handleApiError(e);
   }
@@ -103,8 +116,9 @@ function submitOutbound(payload) {
 function getTransactions(query) {
   try {
     var c = _ctx_();
-    c.auth.requireUser('USER');
-    return okResponse(c.txns.getTransactions(query));
+    var q = query || {};
+    c.auth.requireUser('USER', q._clientEmail);
+    return okResponse(c.txns.getTransactions(q));
   } catch (e) {
     return handleApiError(e);
   }
@@ -115,8 +129,9 @@ function getTransactions(query) {
 function createItem(payload) {
   try {
     var c = _ctx_();
-    var user = c.auth.requireUser('USER');
-    return okResponse(c.items.createItem(payload || {}, user));
+    var p = payload || {};
+    var user = c.auth.requireUser('USER', p._clientEmail);
+    return okResponse(c.items.createItem(p, user));
   } catch (e) {
     return handleApiError(e);
   }

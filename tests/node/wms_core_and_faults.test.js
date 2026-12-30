@@ -314,3 +314,49 @@ test('GAS serialization safety: okResponse converts nested Date objects to strin
   assert.equal(typeof wrapped.data.items[0].Transaction_Date, 'string');
   assert.equal(wrapped.data.items[0].Transaction_Date instanceof Date, false);
 });
+
+test('Self-registration: new user defaults to USER/ACTIVE, cannot spoof ADMIN, and DISABLED cannot reactivate', () => {
+  const { store } = setupEnv();
+  const authNoSession = new AuthService(store, () => '');
+
+  // Unregistered user without session -> AUTH_REQUIRED with registrationRequired
+  assert.throws(
+    () => authNoSession.requireUser('USER', ''),
+    (err) => err.code === 'AUTH_REQUIRED' && err.details && err.details.registrationRequired === true
+  );
+
+  // Self-register -> written to Users as USER / ACTIVE
+  const reg = authNoSession.registerSelfUser({ email: 'newcolleague@gmail.com', name: '林小華' });
+  assert.equal(reg.role, 'USER');
+  assert.equal(reg.status, 'ACTIVE');
+  assert.equal(reg.registered, true);
+
+  // Can now authenticate for USER operations via clientEmail
+  const u = authNoSession.requireUser('USER', 'newcolleague@gmail.com');
+  assert.equal(u.email, 'newcolleague@gmail.com');
+  assert.equal(u.name, '林小華');
+  assert.equal(u.role, 'USER');
+
+  // Spoofing admin email without server Session MUST be rejected for ADMIN operations
+  assert.throws(
+    () => authNoSession.requireUser('ADMIN', 'admin@lab.example'),
+    (err) => err.code === 'AUTH_REQUIRED'
+  );
+  // Even for USER calls, spoofing admin email without server Session is capped to USER role
+  const capped = authNoSession.requireUser('USER', 'admin@lab.example');
+  assert.equal(capped.role, 'USER');
+
+  // Disabled user cannot reactivate via self-registration
+  store.upsertByKey('Users', 'Email', {
+    Email: 'newcolleague@gmail.com',
+    Name: '林小華',
+    Role: 'USER',
+    Status: 'DISABLED',
+    Created_At: '2026-12-30T00:00:00+08:00',
+    Updated_At: '2026-12-30T00:00:00+08:00',
+  });
+  assert.throws(
+    () => authNoSession.registerSelfUser({ email: 'newcolleague@gmail.com', name: '林小華' }),
+    (err) => err.code === 'ACCESS_DENIED'
+  );
+});

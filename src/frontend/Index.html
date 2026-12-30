@@ -41,6 +41,27 @@
     <button type="button" class="nav-item hidden" id="navAdmin" data-page="admin">管理</button>
   </nav>
 
+  <!-- First-Time Self-Registration Modal -->
+  <div id="registerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>👋 首次使用：同仁基本資料登記</h3>
+      <p class="form-hint" style="margin-top:0;margin-bottom:12px">
+        請先填寫您的 Google 帳號 Email 與姓名（預設權限 USER），之後出入庫將自動記錄您的操作軌跡，只需填寫一次。
+      </p>
+      <form id="registerForm" novalidate>
+        <div class="form-group">
+          <label for="regEmail">Google 帳號 Email *</label>
+          <input id="regEmail" type="email" required placeholder="例如：name@gmail.com">
+        </div>
+        <div class="form-group">
+          <label for="regName">您的姓名 *</label>
+          <input id="regName" type="text" maxlength="60" required placeholder="例如：王小明">
+        </div>
+        <button id="btnRegisterSubmit" type="submit" class="btn btn-primary">完成登記並開始使用</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Confirm Summary Modal -->
   <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
