@@ -4,7 +4,7 @@
  */
 
 var WMS_CONFIG = {
-  SYSTEM_NAME: 'Warehouse Management System',
+  SYSTEM_NAME: 'LabStock-WMS',
   SYSTEM_VERSION: '1.0.0',
   TIMEZONE: 'Asia/Taipei',
   LOCK_TIMEOUT_MS: 30000,
@@ -72,7 +72,7 @@ var WMS_CONFIG = {
     Settings: ['Key', 'Value', 'Description'],
   },
   DEFAULT_SETTINGS: [
-    ['SYSTEM_NAME', 'Warehouse Management System', '系統名稱'],
+    ['SYSTEM_NAME', 'LabStock-WMS', '系統名稱'],
     ['SYSTEM_VERSION', '1.0.0', '版本'],
     ['TIMEZONE', 'Asia/Taipei', '時區'],
     ['REQUIRE_LOGIN', 'TRUE', '強制登入'],

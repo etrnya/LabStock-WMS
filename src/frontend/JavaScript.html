@@ -360,7 +360,11 @@
       state.user = results[1];
       state.stockItems = results[2].items || [];
 
-      document.getElementById('sysName').textContent = state.config.systemName;
+      var displaySysName =
+        !state.config.systemName || state.config.systemName === 'Warehouse Management System'
+          ? 'LabStock-WMS'
+          : state.config.systemName;
+      document.getElementById('sysName').textContent = displaySysName;
       document.getElementById('userMeta').textContent = state.user.name + ' (' + state.user.role + ')';
       var inDateEl = document.getElementById('inDate');
       if (inDateEl && !inDateEl.value) inDateEl.value = todayYmd();
