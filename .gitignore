@@ -1,6 +1,7 @@
 # GAS & Clasp credentials / script IDs (Zero-Leak Invariant)
 .clasp.json
 .clasp.*.json
+!.clasp.example.json
 .clasprc.json
 .env
 .env.*

@@ -19,4 +19,4 @@
 - [ ] **M4**：DEV / TEST / PROD 分離部署、Workspace 身分驗證與正式上線
 
 ## 📄 License
-待確認（建立專案時依授權決策流程補齊）。
+Licensed under the **Apache License 2.0** (`Copyright 2026 etrnya`). See [LICENSE](./LICENSE).
