@@ -298,6 +298,29 @@ function getWarehouseSpreadsheet_() {
   return SpreadsheetApp.getActiveSpreadsheet();
 }
 
+/**
+ * Owner-only GAS Editor entrypoint (visible in GAS Editor run dropdown).
+ * Hard-gated by Session.getActiveUser() === Session.getEffectiveUser() so external
+ * google.script.run callers (where activeUser is empty or non-owner) are strictly blocked.
+ */
+function adminMigrateDatabase() {
+  var active =
+    typeof Session !== 'undefined' && Session.getActiveUser
+      ? String(Session.getActiveUser().getEmail() || '').trim().toLowerCase()
+      : '';
+  var effective =
+    typeof Session !== 'undefined' && Session.getEffectiveUser
+      ? String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase()
+      : '';
+  if (!active || !effective || active !== effective) {
+    throw new Error('ACCESS_DENIED: 僅限系統擁有者於 Apps Script 編輯器執行資料庫遷移。');
+  }
+  return migrateWarehouseSchema_();
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { WMS_CONFIG: WMS_CONFIG };
+  module.exports = {
+    WMS_CONFIG: WMS_CONFIG,
+    adminMigrateDatabase: adminMigrateDatabase,
+  };
 }

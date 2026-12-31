@@ -26,11 +26,15 @@ test('SEC-004 Backport: Internal setup/migrate/dropdown/include functions are pr
     assert.doesNotMatch(configSrc, re, `Config.gs must not expose public ${name}()`);
   }
 
-  // Config.gs must have ZERO non-private top-level functions
+  // Config.gs may expose ONLY owner-gated adminMigrateDatabase(); all other helpers must end with "_"
   const configFns = [...configSrc.matchAll(/^function\s+([A-Za-z0-9_$]+)\s*\(/gm)].map((m) => m[1]);
   for (const fn of configFns) {
+    if (fn === 'adminMigrateDatabase') continue;
     assert.ok(fn.endsWith('_'), `Config.gs top-level function "${fn}" must end with "_"`);
   }
+  // Verify adminMigrateDatabase fails closed when Session active user is empty/missing
+  const { adminMigrateDatabase } = require('../../src/Config.gs');
+  assert.throws(() => adminMigrateDatabase(), /ACCESS_DENIED/);
 
   // Index.html must use include_()
   assert.doesNotMatch(indexHtml, /include\s*\(/);
