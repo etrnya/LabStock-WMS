@@ -368,17 +368,18 @@
       clearEl(photoBox);
       photoBox.classList.add('hidden');
       var fileId = String(data.item.Photo_File_ID || '').trim();
+      var cacheKey = String(data.item.Item_ID || '');
       if (fileId) {
         photoBox.classList.remove('hidden');
-        if (state.photoCache[fileId]) {
+        if (state.photoCache[cacheKey]) {
           var cachedImg = document.createElement('img');
           cachedImg.alt = data.item.Item_Name;
-          cachedImg.src = state.photoCache[fileId];
+          cachedImg.src = state.photoCache[cacheKey];
           photoBox.appendChild(cachedImg);
         } else {
           photoBox.appendChild(el('div', 'form-hint', '⏳ 正在載入 Google Drive 物品照片...'));
-          callApi('getItemPhotoDataUrl', { fileId: fileId }).then(function (media) {
-            state.photoCache[fileId] = media.dataUrl;
+          callApi('getItemPhotoDataUrl', { itemId: data.item.Item_ID }).then(function (media) {
+            state.photoCache[cacheKey] = media.dataUrl;
             clearEl(photoBox);
             var img = document.createElement('img');
             img.alt = data.item.Item_Name;
@@ -773,7 +774,7 @@
     ], function () {
       var uploadStep = pendingPhotoCopy
         ? callApi('uploadItemPhoto', { itemId: itemId, photo: pendingPhotoCopy }).then(function () {
-            if (it.photoFileId) delete state.photoCache[it.photoFileId];
+            delete state.photoCache[itemId];
           })
         : Promise.resolve();
       return uploadStep.then(function () {

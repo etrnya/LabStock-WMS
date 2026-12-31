@@ -109,9 +109,10 @@ var WMS_CONFIG = {
 };
 
 /**
+ * Private initializer (underscore suffix blocks google.script.run, SEC-004).
  * Run once in Google Apps Script editor to create all 6 sheets & headers in the bound Spreadsheet.
  */
-function setupWarehouseDatabase() {
+function setupWarehouseDatabase_() {
   var ss = getWarehouseSpreadsheet_();
   var sheetNames = Object.keys(WMS_CONFIG.HEADERS);
   for (var i = 0; i < sheetNames.length; i++) {
@@ -141,16 +142,17 @@ function setupWarehouseDatabase() {
       ss.deleteSheet(dSheet);
     }
   }
-  migrateWarehouseSchema();
-  applySheetDropdowns();
+  migrateWarehouseSchema_();
+  applySheetDropdowns_();
   return { success: true, sheets: sheetNames };
 }
 
 /**
+ * Private validation helper (underscore suffix blocks google.script.run, SEC-004).
  * Applies Google Sheets dropdown (Data Validation) menus to all enum columns across Warehouse_DB.
  * Safe to run repeatedly; dynamically resolves column positions from row 1 headers.
  */
-function applySheetDropdowns() {
+function applySheetDropdowns_() {
   var ss = getWarehouseSpreadsheet_();
   var columnRules = [
     { sheet: WMS_CONFIG.SHEETS.USERS, header: 'Role', values: ['USER', 'ADMIN'] },
@@ -227,9 +229,10 @@ function applySheetDropdowns() {
 }
 
 /**
+ * Private migration helper (underscore suffix blocks google.script.run, SEC-004).
  * Safely appends any missing new columns to existing sheets without modifying or deleting data.
  */
-function migrateWarehouseSchema() {
+function migrateWarehouseSchema_() {
   var ss = getWarehouseSpreadsheet_();
   var sheetNames = Object.keys(WMS_CONFIG.HEADERS);
   var added = [];
@@ -281,7 +284,7 @@ function migrateWarehouseSchema() {
       }
     }
   }
-  applySheetDropdowns();
+  applySheetDropdowns_();
   return { success: true, addedColumns: added };
 }
 

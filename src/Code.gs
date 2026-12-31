@@ -10,7 +10,7 @@ function doGet() {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
 }
 
-function include(filename) {
+function include_(filename) {
   return HtmlService.createHtmlOutputFromFile(filename).getContent();
 }
 
@@ -175,7 +175,8 @@ function getItemPhotoDataUrl(payload) {
     var c = _ctx_();
     var p = payload || {};
     c.auth.requireUser('USER', p._clientEmail);
-    return okResponse(c.media.getImageDataUrl(p.fileId));
+    // SEC-002: Strictly accept itemId only (ignore any client-supplied fileId)
+    return okResponse(c.items.getItemPhotoDataUrl(p.itemId));
   } catch (e) {
     return handleApiError(e);
   }

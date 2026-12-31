@@ -240,6 +240,24 @@ ItemService.prototype.updateItemPhoto = function (payload) {
   });
 };
 
+/**
+ * Item-bound photo retrieval (SEC-002):
+ * Accepts ONLY itemId (never client-supplied fileId), looks up Items.Photo_File_ID,
+ * and delegates to mediaStore with MEDIA_FOLDER_ID ownership verification.
+ */
+ItemService.prototype.getItemPhotoDataUrl = function (itemId) {
+  var id = _assertNonEmptyItem(itemId, 'ITEM_NOT_FOUND', '物品編號不得為空。');
+  if (!this.mediaStore) {
+    throw new _WmsErrorItem('WRITE_FAILED', '系統未掛載 Google Drive 照片儲存模組。');
+  }
+  var existing = this.findItemOrThrow(id);
+  var photoFileId = String(existing.Photo_File_ID || '').trim();
+  if (!photoFileId) {
+    throw new _WmsErrorItem('MEDIA_NOT_FOUND', '此物品尚未上傳照片。');
+  }
+  return this.mediaStore.getImageDataUrl(photoFileId);
+};
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { ItemService: ItemService };
 }

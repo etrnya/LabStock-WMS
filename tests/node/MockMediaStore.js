@@ -2,9 +2,10 @@ const { validateImagePayload } = require('../../src/repositories/DriveMediaStore
 const { WmsError } = require('../../src/utils/Response.gs');
 
 class MockMediaStore {
-  constructor() {
+  constructor(expectedFolderId = 'wms_media_folder_ok') {
     this.files = new Map();
     this.seq = 1;
+    this.expectedFolderId = expectedFolderId;
   }
 
   saveBase64Image(payload) {
@@ -16,6 +17,7 @@ class MockMediaStore {
       mimeType: validated.mimeType,
       sizeBytes: validated.sizeBytes,
       base64: validated.cleanBase64,
+      folderId: this.expectedFolderId,
       webViewLink: 'https://drive.google.com/file/d/' + fileId + '/view',
     };
     this.files.set(fileId, saved);
@@ -28,10 +30,22 @@ class MockMediaStore {
     };
   }
 
+  seedExternalFile({ fileId, folderId = 'unrelated_private_folder', mimeType = 'image/jpeg', base64 = 'AAAA' }) {
+    this.files.set(fileId, {
+      fileId,
+      fileName: 'private.jpg',
+      mimeType,
+      sizeBytes: 3,
+      base64,
+      folderId,
+      webViewLink: 'https://drive.google.com/file/d/' + fileId + '/view',
+    });
+  }
+
   getImageDataUrl(fileId) {
     const found = this.files.get(String(fileId || ''));
-    if (!found) {
-      throw new WmsError('MEDIA_NOT_FOUND', 'Mock photo not found: ' + fileId);
+    if (!found || !this.expectedFolderId || found.folderId !== this.expectedFolderId) {
+      throw new WmsError('MEDIA_NOT_FOUND', '無法讀取物品照片。');
     }
     return {
       fileId: found.fileId,
