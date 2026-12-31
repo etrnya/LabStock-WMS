@@ -24,6 +24,8 @@
 | 更新時間 | Updated At | `Updated_At` | `updatedAt` | ISO-8601 DATETIME |
 | 建立人 | Created By | `Created_By` | `createdBy` | STRING（Email） |
 | 物品組別 | Category | `Category` | `category` | STRING，必填（支援選既有組別或自由輸入） |
+| 物品照片檔案 ID | Photo File ID | `Photo_File_ID` | `photoFileId` | STRING（Google Drive File ID，選填） |
+| 物品照片連結 | Photo URL | `Photo_URL` | `photoUrl` | STRING（Google Drive `webViewLink`，選填） |
 
 ### 1.2 `Transactions`（交易流水帳 — 唯一權威帳務來源 SSOT，Append-Only）
 | 中文術語 | 英文標準術語 | 試算表欄位名 | 程式碼變數名 | 型態／規則 |
@@ -63,7 +65,7 @@
 `Email` (`email`)、`Name` (`name`)、`Role` (`USER` \| `ADMIN`)、`Status` (`ACTIVE` \| `DISABLED`)、`Created_At` (`createdAt`)、`Updated_At` (`updatedAt`)。
 
 ### 1.6 `Settings`（系統設定）
-`SYSTEM_NAME`、`SYSTEM_VERSION`、`TIMEZONE`、`REQUIRE_LOGIN`、`ALLOW_NEGATIVE_STOCK`、`MAINTENANCE_MODE`、`STOCK_CACHE_VERSION`、`STOCK_CACHE_STATE`（一致性標記：`HEALTHY` \| `STALE_RECOVERY_REQUIRED`）。
+`SYSTEM_NAME`、`ORG_NAME`、`SITE_TITLE`、`SYSTEM_VERSION`、`TIMEZONE`、`REQUIRE_LOGIN`、`ALLOW_NEGATIVE_STOCK`、`MAINTENANCE_MODE`、`STOCK_CACHE_VERSION`、`STOCK_CACHE_STATE`（一致性標記：`HEALTHY` \| `STALE_RECOVERY_REQUIRED`）、`ADMIN_PIN`、`MEDIA_FOLDER_ID`（Google Drive 物品照片資料夾 ID）。
 
 ---
 
@@ -83,3 +85,5 @@
 | `WRITE_FAILED` | 工作表寫入發生例外，須進入一致性復原 |
 | `DATA_INCONSISTENT` | `Transactions` 與 `Stock` 快取不一致，需管理員檢查或重建 |
 | `SYSTEM_MAINTENANCE` | `Settings.MAINTENANCE_MODE = TRUE` |
+| `INVALID_MEDIA` | 上傳檔案非允許之圖片 MIME (`JPG/PNG/WEBP`) 或超過 3 MB 上限 |
+| `MEDIA_NOT_FOUND` | 查無指定 Google Drive 物品照片或無存取權限 |

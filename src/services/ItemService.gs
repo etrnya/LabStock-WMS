@@ -13,8 +13,9 @@ var _formatIsoItem = _idItem ? _idItem.formatTaipeiIso : formatTaipeiIso;
 var _WmsErrorItem = _resItem ? _resItem.WmsError : WmsError;
 var _StockServiceItem = _stkItem ? _stkItem.StockService : StockService;
 
-function ItemService(store) {
+function ItemService(store, mediaStore) {
   this.store = store;
+  this.mediaStore = mediaStore || null;
   this.stockService = new _StockServiceItem(store);
 }
 
@@ -88,6 +89,21 @@ ItemService.prototype.createItem = function (payload, operator) {
         );
       }
     }
+    var photoFileId = '';
+    var photoUrl = '';
+    if (payload.photo && payload.photo.base64Data) {
+      if (!self.mediaStore) {
+        throw new _WmsErrorItem('WRITE_FAILED', '系統未掛載 Google Drive 照片儲存模組。');
+      }
+      var savedPhoto = self.mediaStore.saveBase64Image({
+        base64Data: payload.photo.base64Data,
+        mimeType: payload.photo.mimeType,
+        fileName: payload.photo.fileName || itemId + '_' + itemName,
+      });
+      photoFileId = savedPhoto.fileId;
+      photoUrl = savedPhoto.webViewLink;
+    }
+
     var now = _formatIsoItem();
     var record = {
       Item_ID: itemId,
@@ -100,6 +116,8 @@ ItemService.prototype.createItem = function (payload, operator) {
       Updated_At: now,
       Created_By: operator.email,
       Category: category,
+      Photo_File_ID: photoFileId,
+      Photo_URL: photoUrl,
     };
     self.store.appendRecord('Items', record);
     self.store.upsertByKey('Stock', 'Item_ID', {
@@ -153,6 +171,8 @@ ItemService.prototype.updateItem = function (payload) {
       Updated_At: _formatIsoItem(),
       Created_By: existing.Created_By,
       Category: payload.category !== undefined ? String(payload.category).trim() || '未分類' : (existing.Category || '未分類'),
+      Photo_File_ID: existing.Photo_File_ID || '',
+      Photo_URL: existing.Photo_URL || '',
     };
     self.store.upsertByKey('Items', 'Item_ID', updated);
     self.stockService.syncSingleItemStock(updated);
@@ -175,6 +195,45 @@ ItemService.prototype.deactivateItem = function (itemId) {
       Updated_At: _formatIsoItem(),
       Created_By: existing.Created_By,
       Category: existing.Category || '未分類',
+      Photo_File_ID: existing.Photo_File_ID || '',
+      Photo_URL: existing.Photo_URL || '',
+    };
+    self.store.upsertByKey('Items', 'Item_ID', updated);
+    return updated;
+  });
+};
+
+ItemService.prototype.updateItemPhoto = function (payload) {
+  var self = this;
+  var p = payload || {};
+  var itemId = _assertNonEmptyItem(p.itemId, 'ITEM_NOT_FOUND', '物品編號不得為空。');
+  if (!p.photo || !p.photo.base64Data) {
+    throw new _WmsErrorItem('INVALID_MEDIA', '缺少物品照片上傳內容。');
+  }
+  if (!this.mediaStore) {
+    throw new _WmsErrorItem('WRITE_FAILED', '系統未掛載 Google Drive 照片儲存模組。');
+  }
+
+  return this.store.withLock(function () {
+    var existing = self.findItemOrThrow(itemId);
+    var savedPhoto = self.mediaStore.saveBase64Image({
+      base64Data: p.photo.base64Data,
+      mimeType: p.photo.mimeType,
+      fileName: p.photo.fileName || existing.Item_ID + '_' + existing.Item_Name,
+    });
+    var updated = {
+      Item_ID: existing.Item_ID,
+      Item_Name: existing.Item_Name,
+      Specification: existing.Specification,
+      Unit: existing.Unit,
+      Safety_Stock: existing.Safety_Stock,
+      Status: existing.Status,
+      Created_At: existing.Created_At,
+      Updated_At: _formatIsoItem(),
+      Created_By: existing.Created_By,
+      Category: existing.Category || '未分類',
+      Photo_File_ID: savedPhoto.fileId,
+      Photo_URL: savedPhoto.webViewLink,
     };
     self.store.upsertByKey('Items', 'Item_ID', updated);
     return updated;

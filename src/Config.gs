@@ -8,6 +8,9 @@ var WMS_CONFIG = {
   SYSTEM_VERSION: '1.0.0',
   TIMEZONE: 'Asia/Taipei',
   LOCK_TIMEOUT_MS: 30000,
+  MAX_MEDIA_BYTES: 3 * 1024 * 1024,
+  ALLOWED_MEDIA_MIMES: ['image/jpeg', 'image/png', 'image/webp'],
+  DEFAULT_MEDIA_FOLDER_NAME: 'LabStock_WMS_Photos',
   SHEETS: {
     ITEMS: 'Items',
     TRANSACTIONS: 'Transactions',
@@ -28,6 +31,8 @@ var WMS_CONFIG = {
       'Updated_At',
       'Created_By',
       'Category',
+      'Photo_File_ID',
+      'Photo_URL',
     ],
     Transactions: [
       'Transaction_ID',
@@ -83,6 +88,7 @@ var WMS_CONFIG = {
     ['STOCK_CACHE_VERSION', '1', '庫存快取版本'],
     ['STOCK_CACHE_STATE', 'HEALTHY', '庫存快取一致性狀態 (HEALTHY / STALE_RECOVERY_REQUIRED)'],
     ['ADMIN_PIN', '', '組長管理驗證碼（供個人 @gmail.com 管理者解鎖管理後台，留空則僅限部署者進入）'],
+    ['MEDIA_FOLDER_ID', '', 'Google Drive 物品照片資料夾 ID（留空將於首次上傳自動建立）'],
   ],
   ERROR_CODES: {
     AUTH_REQUIRED: 'AUTH_REQUIRED',
@@ -97,6 +103,8 @@ var WMS_CONFIG = {
     WRITE_FAILED: 'WRITE_FAILED',
     DATA_INCONSISTENT: 'DATA_INCONSISTENT',
     SYSTEM_MAINTENANCE: 'SYSTEM_MAINTENANCE',
+    INVALID_MEDIA: 'INVALID_MEDIA',
+    MEDIA_NOT_FOUND: 'MEDIA_NOT_FOUND',
   },
 };
 
@@ -259,6 +267,11 @@ function migrateWarehouseSchema() {
         'ADMIN_PIN',
         '',
         '組長管理驗證碼（供個人 @gmail.com 管理者解鎖管理後台，留空則僅限部署者進入）',
+      ],
+      [
+        'MEDIA_FOLDER_ID',
+        '',
+        'Google Drive 物品照片資料夾 ID（留空將於首次上傳自動建立）',
       ],
     ];
     for (var r = 0; r < requiredSettings.length; r++) {

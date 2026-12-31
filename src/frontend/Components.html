@@ -83,7 +83,13 @@
           <label for="qaSafety">安全庫存（預設 0）</label>
           <input id="qaSafety" type="number" inputmode="numeric" min="0" value="0">
         </div>
-        <button type="submit" class="btn btn-primary" style="min-height:42px">建立品項並自動帶入入庫</button>
+        <div class="form-group">
+          <label for="qaPhotoInput">📷 物品照片（選填，手機直拍自動壓縮存 Drive）</label>
+          <input id="qaPhotoInput" type="file" accept="image/*" capture="environment">
+          <div id="qaPhotoHint" class="form-hint">可於建立新品項時順手拍照，之後手機查詢可直接看圖找貨。</div>
+          <div id="qaPhotoPreview" class="photo-preview-box hidden"></div>
+        </div>
+        <button id="btnQuickAddSubmit" type="submit" class="btn btn-primary" style="min-height:42px">建立品項並自動帶入入庫</button>
       </form>
     </div>
 
@@ -116,6 +122,12 @@
       <div class="form-group">
         <label for="inNote">備註（選填）</label>
         <input id="inNote" type="text" maxlength="300" placeholder="選填備註">
+      </div>
+      <div class="form-group">
+        <label for="inPhotoInput">📷 補拍／更新物品照片（選填，自動壓縮存 Drive）</label>
+        <input id="inPhotoInput" type="file" accept="image/*" capture="environment">
+        <div id="inPhotoHint" class="form-hint">若該物品尚未拍照或想換新圖，可於入庫時順手拍一張。</div>
+        <div id="inPhotoPreview" class="photo-preview-box hidden"></div>
       </div>
       <button id="btnInboundSubmit" type="submit" class="btn btn-primary">預覽並確認入庫</button>
     </form>

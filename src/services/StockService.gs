@@ -153,6 +153,8 @@ StockService.prototype.getStockList = function (query) {
       currentStock: currentStock,
       stockStatus: stockStatus,
       lastTransactionAt: st ? String(st.Last_Transaction_At || '') : '',
+      photoFileId: String(it.Photo_File_ID || ''),
+      photoUrl: String(it.Photo_URL || ''),
     };
 
     if (q.category && String(q.category) !== 'ALL' && row.category !== String(q.category)) {

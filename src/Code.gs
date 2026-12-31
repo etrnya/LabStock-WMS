@@ -16,10 +16,12 @@ function include(filename) {
 
 function _ctx_() {
   var store = new GasSheetStore();
+  var media = new DriveMediaStore(store);
   return {
     store: store,
+    media: media,
     auth: new AuthService(store),
-    items: new ItemService(store),
+    items: new ItemService(store, media),
     stock: new StockService(store),
     txns: new TransactionService(store),
     inventory: new InventoryService(store),
@@ -152,6 +154,28 @@ function createItem(payload) {
     var p = payload || {};
     var user = c.auth.requireUser('USER', p._clientEmail);
     return okResponse(c.items.createItem(p, user));
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+function uploadItemPhoto(payload) {
+  try {
+    var c = _ctx_();
+    var p = payload || {};
+    c.auth.requireUser('USER', p._clientEmail);
+    return okResponse(c.items.updateItemPhoto(p));
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+function getItemPhotoDataUrl(payload) {
+  try {
+    var c = _ctx_();
+    var p = payload || {};
+    c.auth.requireUser('USER', p._clientEmail);
+    return okResponse(c.media.getImageDataUrl(p.fileId));
   } catch (e) {
     return handleApiError(e);
   }

@@ -9,6 +9,9 @@
     pendingAction: null,
     inRequestId: null,
     outRequestId: null,
+    qaPendingPhoto: null,
+    inPendingPhoto: null,
+    photoCache: {},
     clientEmail: '',
     adminPin: ''
   };
@@ -18,6 +21,84 @@
   function genUuid() {
     if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
     return 'req-' + Date.now() + '-' + Math.random().toString(16).slice(2, 10);
+  }
+
+  function compressImageFile(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('無法讀取圖片檔案')); };
+      reader.onload = function (ev) {
+        var img = new Image();
+        img.onerror = function () { reject(new Error('不支援的圖片格式')); };
+        img.onload = function () {
+          var maxEdge = 1200;
+          var w = img.width;
+          var h = img.height;
+          if (w > maxEdge || h > maxEdge) {
+            var scale = maxEdge / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+          var canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          var dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+          var approxKb = Math.round((dataUrl.length * 3) / 4 / 1024);
+          resolve({
+            fileName: file.name || 'item_photo.jpg',
+            mimeType: 'image/jpeg',
+            base64Data: dataUrl,
+            approxKb: approxKb,
+            width: w,
+            height: h
+          });
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function bindPhotoInput(inputId, previewId, hintId, stateKey, defaultHint) {
+    var input = document.getElementById(inputId);
+    if (!input) return;
+    input.addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      var preview = document.getElementById(previewId);
+      var hint = document.getElementById(hintId);
+      clearEl(preview);
+      state[stateKey] = null;
+      if (!file) {
+        preview.classList.add('hidden');
+        hint.textContent = defaultHint;
+        return;
+      }
+      hint.textContent = '⏳ 正在壓縮照片...';
+      compressImageFile(file).then(function (compressed) {
+        state[stateKey] = compressed;
+        var img = document.createElement('img');
+        img.alt = '物品照片預覽';
+        img.src = compressed.base64Data;
+        preview.appendChild(img);
+        preview.classList.remove('hidden');
+        hint.textContent = '✓ 已壓縮就緒：' + compressed.width + '×' + compressed.height + '（約 ' + compressed.approxKb + ' KB）';
+      }).catch(function (err) {
+        hint.textContent = '照片處理失敗：' + err.message;
+        showToast('照片處理失敗：' + err.message, true);
+      });
+    });
+  }
+
+  function resetPhotoInput(inputId, previewId, hintId, stateKey, defaultHint) {
+    state[stateKey] = null;
+    var input = document.getElementById(inputId);
+    if (input) input.value = '';
+    var preview = document.getElementById(previewId);
+    if (preview) { clearEl(preview); preview.classList.add('hidden'); }
+    var hint = document.getElementById(hintId);
+    if (hint) hint.textContent = defaultHint;
   }
 
   function callApi(fnName, arg, arg2) {
@@ -227,7 +308,16 @@
     var box = document.getElementById(infoId);
     var it = findStockItem(itemId);
     if (!it) { box.classList.add('hidden'); return; }
-    box.textContent = '目前庫存：' + it.currentStock + ' ' + it.unit + '（安全庫存：' + it.safetyStock + ' ' + it.unit + '）';
+    clearEl(box);
+    box.appendChild(
+      el('span', '', '目前庫存：' + it.currentStock + ' ' + it.unit + '（安全庫存：' + it.safetyStock + ' ' + it.unit + '）')
+    );
+    if (it.photoFileId) {
+      var btn = el('button', 'btn-inline-photo', '📷 查看照片');
+      btn.type = 'button';
+      btn.addEventListener('click', function () { openStockDetail(it.itemId); });
+      box.appendChild(btn);
+    }
     box.classList.remove('hidden');
   }
 
@@ -257,7 +347,11 @@
       (function (it) {
         var row = el('div', 'list-item');
         var left = el('div');
-        left.appendChild(el('div', 'list-item-title', '[' + (it.category || '未分類') + '] ' + it.itemName + ' · ' + it.specification));
+        var titleEl = el('div', 'list-item-title', '[' + (it.category || '未分類') + '] ' + it.itemName + ' · ' + it.specification);
+        if (it.photoFileId) {
+          titleEl.appendChild(el('span', 'badge badge-photo', '📷 照片'));
+        }
+        left.appendChild(titleEl);
         left.appendChild(el('div', 'list-item-sub', it.itemId + ' ｜ 庫存：' + it.currentStock + ' ' + it.unit + '（安全：' + it.safetyStock + '）'));
         row.appendChild(left);
         row.appendChild(statusBadge(it.stockStatus));
@@ -270,6 +364,33 @@
   function openStockDetail(itemId) {
     callApi('getStockDetail', itemId, state.clientEmail).then(function (data) {
       document.getElementById('detailTitle').textContent = data.item.Item_Name + ' (' + data.item.Specification + ')';
+      var photoBox = document.getElementById('detailPhotoBox');
+      clearEl(photoBox);
+      photoBox.classList.add('hidden');
+      var fileId = String(data.item.Photo_File_ID || '').trim();
+      if (fileId) {
+        photoBox.classList.remove('hidden');
+        if (state.photoCache[fileId]) {
+          var cachedImg = document.createElement('img');
+          cachedImg.alt = data.item.Item_Name;
+          cachedImg.src = state.photoCache[fileId];
+          photoBox.appendChild(cachedImg);
+        } else {
+          photoBox.appendChild(el('div', 'form-hint', '⏳ 正在載入 Google Drive 物品照片...'));
+          callApi('getItemPhotoDataUrl', { fileId: fileId }).then(function (media) {
+            state.photoCache[fileId] = media.dataUrl;
+            clearEl(photoBox);
+            var img = document.createElement('img');
+            img.alt = data.item.Item_Name;
+            img.src = media.dataUrl;
+            photoBox.appendChild(img);
+          }).catch(function (err) {
+            clearEl(photoBox);
+            photoBox.appendChild(el('div', 'form-hint', '照片載入失敗：' + (err.message || '')));
+          });
+        }
+      }
+
       var body = document.getElementById('detailBody');
       clearEl(body);
       var rows = [
@@ -531,21 +652,38 @@
   document.getElementById('btnToggleQuickAdd').addEventListener('click', function () {
     document.getElementById('quickAddBox').classList.toggle('hidden');
   });
+  bindPhotoInput('qaPhotoInput', 'qaPhotoPreview', 'qaPhotoHint', 'qaPendingPhoto', '可於建立新品項時順手拍照，之後手機查詢可直接看圖找貨。');
+  bindPhotoInput('inPhotoInput', 'inPhotoPreview', 'inPhotoHint', 'inPendingPhoto', '若該物品尚未拍照或想換新圖，可於入庫時順手拍一張。');
+
   document.getElementById('quickAddItemForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var cat = document.getElementById('qaCategory').value.trim();
-    callApi('createItem', {
+    var btn = document.getElementById('btnQuickAddSubmit');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ 建立中...'; }
+    var req = {
       category: cat,
       itemName: document.getElementById('qaName').value.trim(),
       specification: document.getElementById('qaSpec').value.trim(),
       unit: document.getElementById('qaUnit').value.trim(),
       safetyStock: Number(document.getElementById('qaSafety').value || 0)
-    }).then(function (created) {
+    };
+    if (state.qaPendingPhoto) {
+      req.photo = {
+        fileName: state.qaPendingPhoto.fileName,
+        mimeType: state.qaPendingPhoto.mimeType,
+        base64Data: state.qaPendingPhoto.base64Data
+      };
+    }
+    callApi('createItem', req).then(function (created) {
       document.getElementById('quickAddItemForm').reset();
+      resetPhotoInput('qaPhotoInput', 'qaPhotoPreview', 'qaPhotoHint', 'qaPendingPhoto', '可於建立新品項時順手拍照，之後手機查詢可直接看圖找貨。');
       document.getElementById('quickAddBox').classList.add('hidden');
       showToast('已建立品項 ' + created.Item_ID + '（' + created.Item_Name + '）並自動選取！');
       refreshAll(created.Category, created.Item_ID);
-    }).catch(function (e) { showToast(e.message || '新增品項失敗', true); });
+    }).catch(function (e) { showToast(e.message || '新增品項失敗', true); })
+      .finally(function () {
+        if (btn) { btn.disabled = false; btn.textContent = '建立品項並自動帶入入庫'; }
+      });
   });
   document.getElementById('btnHistRefresh').addEventListener('click', loadHistory);
   document.getElementById('btnDetailClose').addEventListener('click', function () { document.getElementById('detailModal').classList.add('hidden'); });
@@ -617,21 +755,37 @@
       counterparty: document.getElementById('inCounterparty').value.trim(),
       note: document.getElementById('inNote').value.trim()
     };
+    var pendingPhotoCopy = state.inPendingPhoto
+      ? {
+          fileName: state.inPendingPhoto.fileName,
+          mimeType: state.inPendingPhoto.mimeType,
+          base64Data: state.inPendingPhoto.base64Data
+        }
+      : null;
     openConfirm('確認入庫摘要', [
       ['入庫日期', inDate],
       ['入庫人', handler],
       ['組別', it.category || '未分類'],
       ['物品', it.itemName + ' (' + it.specification + ')'],
       ['入庫數量', '+' + qty + ' ' + it.unit],
-      ['來源', payload.counterparty || '（未填）']
+      ['來源', payload.counterparty || '（未填）'],
+      ['物品照片', state.inPendingPhoto ? '將同步上傳至 Drive（約 ' + state.inPendingPhoto.approxKb + ' KB）' : '不變更']
     ], function () {
-      return callApi('submitInbound', payload).then(function (res) {
+      var uploadStep = pendingPhotoCopy
+        ? callApi('uploadItemPhoto', { itemId: itemId, photo: pendingPhotoCopy }).then(function () {
+            if (it.photoFileId) delete state.photoCache[it.photoFileId];
+          })
+        : Promise.resolve();
+      return uploadStep.then(function () {
+        return callApi('submitInbound', payload);
+      }).then(function (res) {
         state.inRequestId = null;
         // Keep selected category, date, and handler for fast consecutive entries
         document.getElementById('inItem').value = '';
         document.getElementById('inQty').value = '';
         document.getElementById('inCounterparty').value = '';
         document.getElementById('inNote').value = '';
+        resetPhotoInput('inPhotoInput', 'inPhotoPreview', 'inPhotoHint', 'inPendingPhoto', '若該物品尚未拍照或想換新圖，可於入庫時順手拍一張。');
         updateItemInfo('inItem', 'inItemInfo');
         showToast('入庫成功！單號 ' + res.transaction.Transaction_ID + '，最新庫存 ' + res.stock.Current_Stock + ' ' + it.unit);
         refreshAll(catVal, '');
